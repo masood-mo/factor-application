@@ -311,7 +311,7 @@ export async function restoreDatabase(backup: FullBackupData): Promise<RestoreRe
 
   // 6. Guests
   for (const guest of d.guests) {
-    await saveGuest(guest);
+    await saveGuest(guest, { propagate: false });
   }
 
   // 7. Vendors
@@ -346,7 +346,7 @@ export async function restoreDatabase(backup: FullBackupData): Promise<RestoreRe
 
   // 13. Sales Invoices
   for (const inv of d.salesInvoices) {
-    await saveSalesInvoice(inv);
+    await saveSalesInvoice(inv, { syncGuest: false });
   }
 
   // 14. Purchase Invoices

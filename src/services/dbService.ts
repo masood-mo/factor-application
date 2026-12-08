@@ -26,6 +26,13 @@ import {
   Vendor
 } from '../types';
 import { getCurrentJalaliDate, normalizePersianText, toEnglishDigits } from '../utils/persianDate';
+import {
+  applyGuestToInvoice,
+  guestIdentityChanged,
+  guestIdentityFields,
+  isProformaInvoice,
+  sameInvoiceIdentity
+} from '../utils/guestSync';
 
 const SETTINGS_DOC = 'general';
 
@@ -726,7 +733,64 @@ export async function fetchGuests(): Promise<Guest[]> {
   }
 }
 
-export async function saveGuest(guest: Partial<Guest>): Promise<Guest> {
+export interface SaveGuestOptions {
+  /** Invoice currently being saved by the caller; it is written by the caller itself, so skip it here. */
+  excludeInvoiceId?: string;
+  /** Set false (e.g. during backup restore) to skip updating linked proforma invoices. */
+  propagate?: boolean;
+}
+
+const digitsOnly = (v?: string | null) => toEnglishDigits(v || '').replace(/\D/g, '');
+
+/**
+ * When a guest's identity changes, PROFORMA invoices that snapshot it follow the profile
+ * (linked by guestId; legacy proformas without guestId are linked when the match is unambiguous).
+ * FINAL invoices are issued documents and are intentionally left untouched.
+ */
+async function propagateGuestToLinkedRecords(
+  prev: Guest | undefined,
+  next: Guest,
+  options: SaveGuestOptions = {}
+): Promise<void> {
+  if (!prev || !guestIdentityChanged(prev, next)) return;
+
+  const invoices = await fetchSalesInvoices();
+  const prevPhone = digitsOnly(prev.phone);
+  const prevName = normalizePersianText(prev.name || '');
+  const otherGuests = getLocalCache<Guest[]>('guests', DEFAULT_GUESTS).filter((g) => g.id !== next.id);
+  const phoneAmbiguous = prevPhone.length < 10 || otherGuests.some((g) => digitsOnly(g.phone) === prevPhone);
+  const nameAmbiguous = !prevName || otherGuests.some((g) => normalizePersianText(g.name || '') === prevName);
+
+  const isLegacyMatch = (inv: SalesInvoice) =>
+    !inv.guestId &&
+    ((!phoneAmbiguous && digitsOnly(inv.guestPhone) === prevPhone) ||
+      (!nameAmbiguous && normalizePersianText(inv.guestName || '') === prevName));
+
+  const changedInvoices: SalesInvoice[] = [];
+  for (const inv of invoices) {
+    if (!isProformaInvoice(inv)) continue; // issued (FINAL) invoices stay frozen
+    if (inv.id === options.excludeInvoiceId) continue;
+    if (inv.guestId !== next.id && !isLegacyMatch(inv)) continue;
+    const updated = applyGuestToInvoice(inv, next);
+    if (updated !== inv) changedInvoices.push({ ...updated, updatedAt: new Date().toISOString() });
+  }
+
+  if (changedInvoices.length === 0) return;
+
+  const byId = new Map(changedInvoices.map((i) => [i.id, i] as const));
+  const cached = getLocalCache<SalesInvoice[]>('sales_invoices', []);
+  setLocalCache('sales_invoices', cached.map((i) => byId.get(i.id) ?? i));
+  await Promise.all(
+    changedInvoices.map((inv) =>
+      safeFirestoreOp(async () => {
+        await setDoc(doc(db, 'sales_invoices', inv.id), sanitizeForFirestore(inv), { merge: true });
+      })
+    )
+  );
+  changedInvoices.forEach((inv) => syncToD1('sales_invoices', inv));
+}
+
+export async function saveGuest(guest: Partial<Guest>, options: SaveGuestOptions = {}): Promise<Guest> {
   const id = guest.id || `guest-${Date.now()}`;
   unmarkDeleted('guests', id);
   const guestObj: Guest = {
@@ -743,6 +807,7 @@ export async function saveGuest(guest: Partial<Guest>): Promise<Guest> {
   };
   const list = getLocalCache<Guest[]>('guests', DEFAULT_GUESTS);
   const idx = list.findIndex(g => g.id === id);
+  const previous: Guest | undefined = idx >= 0 ? { ...list[idx] } : undefined;
   if (idx >= 0) list[idx] = guestObj;
   else list.push(guestObj);
   setLocalCache('guests', list);
@@ -751,6 +816,15 @@ export async function saveGuest(guest: Partial<Guest>): Promise<Guest> {
     await setDoc(doc(db, 'guests', id), sanitizeForFirestore(guestObj), { merge: true });
   });
   syncToD1('guests', guestObj);
+
+  // Keep proforma invoices that snapshot this guest's identity in sync
+  if (options.propagate !== false) {
+    try {
+      await propagateGuestToLinkedRecords(previous, guestObj, options);
+    } catch (e) {
+      console.warn('Guest propagation notice:', e);
+    }
+  }
   return guestObj;
 }
 
@@ -1191,7 +1265,18 @@ export async function fetchSalesInvoices(): Promise<SalesInvoice[]> {
   }
 }
 
-export async function saveSalesInvoice(invoice: Partial<SalesInvoice>): Promise<SalesInvoice> {
+export interface SaveSalesInvoiceOptions {
+  /**
+   * Set false when the invoice is saved as-is from stored data (convert proforma, backup restore, ...),
+   * so a possibly stale snapshot can never overwrite the guest profile.
+   */
+  syncGuest?: boolean;
+}
+
+export async function saveSalesInvoice(
+  invoice: Partial<SalesInvoice>,
+  options: SaveSalesInvoiceOptions = {}
+): Promise<SalesInvoice> {
   const currentList = getLocalCache<SalesInvoice[]>('sales_invoices', []);
   let targetId = invoice.id;
   if (!targetId && invoice.serialNumber) {
@@ -1240,7 +1325,13 @@ export async function saveSalesInvoice(invoice: Partial<SalesInvoice>): Promise<
   };
 
   // 1. Auto register / sync guest if guestName is provided
-  if (invoiceObj.guestName.trim()) {
+  // An issued (FINAL) invoice that is re-saved with its guest fields unchanged keeps its frozen snapshot
+  // and must not push that (possibly old) snapshot into the guest profile.
+  const storedInvoice = currentList.find((i) => i.id === id);
+  const frozenFinal =
+    invoiceObj.invoiceKind === 'FINAL' && !!storedInvoice && sameInvoiceIdentity(storedInvoice, invoiceObj);
+
+  if (options.syncGuest !== false && !frozenFinal && invoiceObj.guestName.trim()) {
     try {
       const guests = getLocalCache<Guest[]>('guests', DEFAULT_GUESTS);
       const cleanPhone = toEnglishDigits(invoiceObj.guestPhone || '').replace(/\D/g, '');
@@ -1248,9 +1339,11 @@ export async function saveSalesInvoice(invoice: Partial<SalesInvoice>): Promise<
       const normName = normalizePersianText(invoiceObj.guestName);
 
       let existingGuest: Guest | undefined;
+      let linkedExplicitly = false;
 
       if (invoiceObj.guestId) {
         existingGuest = guests.find((g) => g.id === invoiceObj.guestId);
+        linkedExplicitly = Boolean(existingGuest);
       }
       if (!existingGuest && cleanPhone.length >= 10) {
         existingGuest = guests.find(
@@ -1268,35 +1361,33 @@ export async function saveSalesInvoice(invoice: Partial<SalesInvoice>): Promise<
         );
       }
 
+      let finalGuest: Guest | undefined;
+
       if (existingGuest) {
         invoiceObj.guestId = existingGuest.id;
         const updatedGuest: Guest = { ...existingGuest };
         let updated = false;
 
-        const nextName = invoiceObj.guestName.trim();
-        if (nextName && nextName !== (existingGuest.name || '').trim()) {
-          updatedGuest.name = nextName;
+        const incoming = {
+          name: invoiceObj.guestName.trim(),
+          phone: (invoiceObj.guestPhone || '').trim(),
+          nationalCode: (invoiceObj.guestNationalCode || '').trim(),
+          job: (invoiceObj.guestJob || '').trim(),
+        };
+        // When the invoice is explicitly linked to this guest, the user's edit is authoritative
+        // (including clearing a field). When it was only matched heuristically, never blank out profile data.
+        (['name', 'phone', 'nationalCode', 'job'] as const).forEach((key) => {
+          const nextVal = incoming[key];
+          const curVal = (existingGuest![key] || '').trim();
+          if (nextVal === curVal) return;
+          if (!nextVal && !linkedExplicitly) return;
+          updatedGuest[key] = nextVal;
           updated = true;
-        }
-        const nextPhone = (invoiceObj.guestPhone || '').trim();
-        if (nextPhone && nextPhone !== (existingGuest.phone || '').trim()) {
-          updatedGuest.phone = nextPhone;
-          updated = true;
-        }
-        const nextNationalCode = (invoiceObj.guestNationalCode || '').trim();
-        if (nextNationalCode && nextNationalCode !== (existingGuest.nationalCode || '').trim()) {
-          updatedGuest.nationalCode = nextNationalCode;
-          updated = true;
-        }
-        const nextJob = (invoiceObj.guestJob || '').trim();
-        if (nextJob && nextJob !== (existingGuest.job || '').trim()) {
-          updatedGuest.job = nextJob;
-          updated = true;
-        }
+        });
 
-        if (updated) {
-          await saveGuest(updatedGuest);
-        }
+        finalGuest = updated
+          ? await saveGuest(updatedGuest, { excludeInvoiceId: id })
+          : existingGuest;
       } else {
         const newGuestId = invoiceObj.guestId || `guest-${Date.now()}`;
         const newGuest: Guest = {
@@ -1311,9 +1402,12 @@ export async function saveSalesInvoice(invoice: Partial<SalesInvoice>): Promise<
           tags: ['مهمان فاکتور'],
           createdAt: invoiceObj.date || getCurrentJalaliDate()
         };
-        const savedNewGuest = await saveGuest(newGuest);
-        invoiceObj.guestId = savedNewGuest.id;
+        finalGuest = await saveGuest(newGuest);
+        invoiceObj.guestId = finalGuest.id;
       }
+
+      // The invoice snapshot always mirrors the guest profile after the sync
+      if (finalGuest) Object.assign(invoiceObj, guestIdentityFields(finalGuest));
     } catch (e) {
       console.warn('Auto guest sync notice:', e);
     }

@@ -158,11 +158,19 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
         if (matched) resolvedGuestId = matched.id;
       }
 
+      // A PROFORMA follows the CURRENT guest profile (otherwise saving it would revert newer profile edits).
+      // A FINAL invoice is an issued document: keep showing its own frozen guest data.
+      const isProformaDoc = (invoiceToEdit.status || invoiceToEdit.invoiceKind) === 'PROFORMA';
+      const currentGuest =
+        isProformaDoc && resolvedGuestId
+          ? existingGuests.find((g) => g.id === resolvedGuestId)
+          : undefined;
+
       setGuestId(resolvedGuestId);
-      setGuestName(invoiceToEdit.guestName);
-      setGuestPhone(invoiceToEdit.guestPhone || '');
-      setGuestNationalCode(invoiceToEdit.guestNationalCode || '');
-      setGuestJob(invoiceToEdit.guestJob || '');
+      setGuestName(currentGuest ? currentGuest.name || '' : invoiceToEdit.guestName);
+      setGuestPhone(currentGuest ? currentGuest.phone || '' : invoiceToEdit.guestPhone || '');
+      setGuestNationalCode(currentGuest ? currentGuest.nationalCode || '' : invoiceToEdit.guestNationalCode || '');
+      setGuestJob(currentGuest ? currentGuest.job || '' : invoiceToEdit.guestJob || '');
       setNotes(invoiceToEdit.notes || '');
       setPaid(invoiceToEdit.paid);
       setItems(invoiceToEdit.items || []);
@@ -314,12 +322,28 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
     : [];
 
   const linkedGuest = guestId ? existingGuests.find((g) => g.id === guestId) : undefined;
+  // The banner says "profile will be updated" only when the user really changed something:
+  // compared to the guest profile for new/proforma invoices, compared to the invoice's own
+  // frozen data when editing an issued (FINAL) invoice.
+  const editingIssuedFinal = Boolean(
+    invoiceToEdit && invoiceToEdit.id && (invoiceToEdit.status || invoiceToEdit.invoiceKind) !== 'PROFORMA'
+  );
+  const identityBaseline =
+    editingIssuedFinal && invoiceToEdit
+      ? {
+          name: invoiceToEdit.guestName,
+          phone: invoiceToEdit.guestPhone,
+          nationalCode: invoiceToEdit.guestNationalCode,
+          job: invoiceToEdit.guestJob
+        }
+      : linkedGuest;
   const hasLinkedGuestProfileChanges = Boolean(
     linkedGuest &&
-      (guestName.trim() !== (linkedGuest.name || '').trim() ||
-        guestPhone.trim() !== (linkedGuest.phone || '').trim() ||
-        guestNationalCode.trim() !== (linkedGuest.nationalCode || '').trim() ||
-        guestJob.trim() !== (linkedGuest.job || '').trim())
+      identityBaseline &&
+      (guestName.trim() !== (identityBaseline.name || '').trim() ||
+        guestPhone.trim() !== (identityBaseline.phone || '').trim() ||
+        guestNationalCode.trim() !== (identityBaseline.nationalCode || '').trim() ||
+        guestJob.trim() !== (identityBaseline.job || '').trim())
   );
 
   // Distinct job suggestions from guests and defaults

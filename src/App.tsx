@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ActiveTab,
   LodgeSettings,
@@ -69,6 +69,7 @@ import { PurchaseInvoiceFormView } from './components/PurchaseInvoiceFormView';
 import { SalesInvoicesListView } from './components/SalesInvoicesListView';
 import { PurchaseInvoicesListView } from './components/PurchaseInvoicesListView';
 import { GuestsListView } from './components/GuestsListView';
+import { resolveInvoicesWithGuests } from './utils/guestSync';
 import { ChequesListView } from './components/ChequesListView';
 import { WagesListView } from './components/WagesListView';
 import { InvestorPayoutsView } from './components/InvestorPayoutsView';
@@ -99,6 +100,14 @@ export default function App() {
   const [investors, setInvestors] = useState<Investor[]>([]);
   const [investorPayouts, setInvestorPayouts] = useState<InvestorPayout[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
+
+  // Guest profile is the single source of truth for guest identity:
+  // overlay the current profile on every invoice linked by guestId, so a profile edit
+  // shows up immediately in lists, prints and edit forms.
+  const resolvedSalesInvoices = useMemo(
+    () => resolveInvoicesWithGuests(salesInvoices, guests),
+    [salesInvoices, guests]
+  );
 
   // Edit / Print State
   const [editingSalesInvoice, setEditingSalesInvoice] = useState<SalesInvoice | null>(null);
@@ -275,12 +284,14 @@ export default function App() {
   // Handlers for Sales Invoices
   const handleSaveSalesInvoice = async (inv: Partial<SalesInvoice>): Promise<SalesInvoice> => {
     const saved = await saveSalesInvoice(inv);
-    const [updatedInvoices, updatedGuests] = await Promise.all([
+    const [updatedInvoices, updatedGuests, updatedCheques] = await Promise.all([
       fetchSalesInvoices(),
-      fetchGuests()
+      fetchGuests(),
+      fetchCheques()
     ]);
     setSalesInvoices(updatedInvoices);
     setGuests(updatedGuests);
+    setCheques(updatedCheques);
     setEditingSalesInvoice(saved);
     return saved;
   };
@@ -299,13 +310,16 @@ export default function App() {
 
   // Convert Proforma to Final Invoice
   const handleConvertToFinalInvoice = async (invoiceId: string) => {
-    const target = salesInvoices.find((i) => i.id === invoiceId);
+    const target = resolvedSalesInvoices.find((i) => i.id === invoiceId);
     if (!target) return;
-    await saveSalesInvoice({
-      ...target,
-      status: 'FINAL',
-      invoiceKind: 'FINAL'
-    });
+    await saveSalesInvoice(
+      {
+        ...target,
+        status: 'FINAL',
+        invoiceKind: 'FINAL'
+      },
+      { syncGuest: false }
+    );
     const [updatedInvoices, updatedGuests] = await Promise.all([
       fetchSalesInvoices(),
       fetchGuests()
@@ -349,8 +363,17 @@ export default function App() {
   // Handlers for Guests & Wallets
   const handleSaveGuest = async (guest: Partial<Guest>): Promise<Guest> => {
     const saved = await saveGuest(guest);
-    const updated = await fetchGuests();
-    setGuests(updated);
+    // saveGuest also updates linked invoices / cheques / wallet entries, so reload them all
+    const [updatedGuests, updatedInvoices, updatedCheques, updatedWtxs] = await Promise.all([
+      fetchGuests(),
+      fetchSalesInvoices(),
+      fetchCheques(),
+      fetchWalletTransactions()
+    ]);
+    setGuests(updatedGuests);
+    setSalesInvoices(updatedInvoices);
+    setCheques(updatedCheques);
+    setWalletTransactions(updatedWtxs);
     return saved;
   };
 
@@ -496,7 +519,7 @@ export default function App() {
         );
       }
     } else {
-      const targetSales = salesInvoices.find(
+      const targetSales = resolvedSalesInvoices.find(
         (inv) => inv.id === viewInvoiceId || inv.serialNumber === viewInvoiceId
       );
       if (targetSales) {
@@ -559,7 +582,7 @@ export default function App() {
             existingItems={items}
             categories={categories}
             existingGuests={guests}
-            existingInvoices={salesInvoices}
+            existingInvoices={resolvedSalesInvoices}
             invoiceToEdit={editingSalesInvoice}
             onSaveInvoice={handleSaveSalesInvoice}
             onAutoCreateItem={handleAutoCreateItem}
@@ -579,7 +602,7 @@ export default function App() {
         {/* 2. Sales Invoices List Window */}
         {activeTab === 'sales_invoices_list' && (
           <SalesInvoicesListView
-            invoices={salesInvoices}
+            invoices={resolvedSalesInvoices}
             customerTitle={settings.customerTitle || 'مهمان'}
             onSelectEdit={(inv) => {
               setEditingSalesInvoice(inv);
@@ -638,7 +661,7 @@ export default function App() {
         {activeTab === 'guests_list' && (
           <GuestsListView
             guests={guests}
-            salesInvoices={salesInvoices}
+            salesInvoices={resolvedSalesInvoices}
             walletTransactions={walletTransactions}
             customerTitle={settings.customerTitle || 'مهمان'}
             onSaveGuest={handleSaveGuest}
@@ -701,7 +724,7 @@ export default function App() {
             investors={investors}
             investorPayouts={investorPayouts}
             settings={settings}
-            salesInvoices={salesInvoices}
+            salesInvoices={resolvedSalesInvoices}
             purchaseInvoices={purchaseInvoices}
             wagePayments={wagePayments}
             categories={categories}
@@ -717,7 +740,7 @@ export default function App() {
         {activeTab === 'budget_investor' && (
           <BudgetAndInvestorView
             settings={settings}
-            salesInvoices={salesInvoices}
+            salesInvoices={resolvedSalesInvoices}
             purchaseInvoices={purchaseInvoices}
             wagePayments={wagePayments}
             categories={categories}
@@ -759,7 +782,7 @@ export default function App() {
         {/* 10. Reports & Analytics */}
         {activeTab === 'reports' && (
           <ReportsView
-            salesInvoices={salesInvoices}
+            salesInvoices={resolvedSalesInvoices}
             purchaseInvoices={purchaseInvoices}
             categories={categories}
             items={items}

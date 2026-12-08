@@ -221,14 +221,17 @@ export function GuestsListView({
   const getGuestStats = (guest: Guest) => {
     const cleanGuestPhone = toEnglishDigits(guest.phone || '').replace(/\D/g, '');
     const normGuestName = normalizePersianText(guest.name || '');
-    const invs = salesInvoices.filter(
-      (inv) =>
-        inv.guestId === guest.id ||
+    const invs = salesInvoices.filter((inv) => {
+      // An invoice linked by guestId belongs to exactly that guest (no fuzzy matching, so two guests
+      // with the same name never steal each other's invoices). Fuzzy matching is only for legacy invoices.
+      if (inv.guestId) return inv.guestId === guest.id;
+      return (
         (cleanGuestPhone.length >= 10 &&
-          inv.guestPhone &&
+          !!inv.guestPhone &&
           toEnglishDigits(inv.guestPhone).replace(/\D/g, '') === cleanGuestPhone) ||
-        (normGuestName && normalizePersianText(inv.guestName || '') === normGuestName)
-    );
+        (!!normGuestName && normalizePersianText(inv.guestName || '') === normGuestName)
+      );
+    });
     const totalSpent = invs.reduce((sum, inv) => sum + (Number(inv.totalPayable) || 0), 0);
     return {
       invoicesCount: invs.length,
