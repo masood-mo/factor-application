@@ -100,23 +100,23 @@ export async function onRequestPost(context: { env: Env; request: Request }) {
         .run();
     } else if (table === 'sales_invoices') {
       await db
-        .prepare(`INSERT INTO sales_invoices (id, invoice_number, guest_name, date, total_amount, is_settled, data) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, is_settled = excluded.is_settled, total_amount = excluded.total_amount`)
-        .bind(id, item.invoiceNumber || '', item.guestName || '', item.date || '', item.finalAmount || item.totalAmount || 0, item.isSettled ? 1 : 0, jsonStr)
+        .prepare(`INSERT INTO sales_invoices (id, invoice_number, guest_name, date, total_amount, is_settled, data) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, invoice_number = excluded.invoice_number, guest_name = excluded.guest_name, date = excluded.date, is_settled = excluded.is_settled, total_amount = excluded.total_amount`)
+        .bind(id, item.serialNumber || item.invoiceNumber || '', item.guestName || '', item.date || '', item.totalPayable ?? item.finalAmount ?? item.totalAmount ?? 0, (item.paid ?? item.isSettled) ? 1 : 0, jsonStr)
         .run();
     } else if (table === 'purchase_invoices') {
       await db
-        .prepare(`INSERT INTO purchase_invoices (id, invoice_number, seller_name, date, total_amount, is_paid, data) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, is_paid = excluded.is_paid, total_amount = excluded.total_amount`)
-        .bind(id, item.invoiceNumber || '', item.sellerName || '', item.date || '', item.finalAmount || item.totalAmount || 0, item.isPaid ? 1 : 0, jsonStr)
+        .prepare(`INSERT INTO purchase_invoices (id, invoice_number, seller_name, date, total_amount, is_paid, data) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, invoice_number = excluded.invoice_number, seller_name = excluded.seller_name, date = excluded.date, is_paid = excluded.is_paid, total_amount = excluded.total_amount`)
+        .bind(id, item.serialNumber || item.invoiceNumber || '', item.vendorName || item.sellerName || '', item.date || '', item.totalAmount ?? item.finalAmount ?? 0, (item.paid ?? item.isPaid) ? 1 : 0, jsonStr)
         .run();
     } else if (table === 'guests') {
       await db
-        .prepare(`INSERT INTO guests (id, name, phone, wallet_balance, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, wallet_balance = excluded.wallet_balance, updated_at = CURRENT_TIMESTAMP`)
+        .prepare(`INSERT INTO guests (id, name, phone, wallet_balance, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, name = excluded.name, phone = excluded.phone, wallet_balance = excluded.wallet_balance, updated_at = CURRENT_TIMESTAMP`)
         .bind(id, item.name || '', item.phone || '', item.walletBalance || 0, jsonStr)
         .run();
     } else if (table === 'items') {
       await db
         .prepare(`INSERT INTO items (id, name, price, category, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, price = excluded.price, category = excluded.category`)
-        .bind(id, item.name || '', item.price || 0, item.category || '', jsonStr)
+        .bind(id, item.name || '', item.basePrice ?? item.price ?? 0, item.categoryName || item.category || '', jsonStr)
         .run();
     } else if (table === 'cheques') {
       await db
@@ -126,7 +126,7 @@ export async function onRequestPost(context: { env: Env; request: Request }) {
     } else if (table === 'wages') {
       await db
         .prepare(`INSERT INTO wages (id, person_name, amount, payment_date, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, amount = excluded.amount`)
-        .bind(id, item.personName || '', item.amount || 0, item.paymentDate || '', jsonStr)
+        .bind(id, item.employeeName || item.personName || '', item.amount || 0, item.date || item.paymentDate || '', jsonStr)
         .run();
     }
 
