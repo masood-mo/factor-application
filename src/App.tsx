@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ActiveTab,
   LodgeSettings,
@@ -38,6 +38,7 @@ import {
   deletePurchaseInvoice,
   togglePurchaseInvoicePaid,
   fetchGuests,
+  getSyncStatus,
   saveGuest,
   deleteGuest,
   fetchWalletTransactions,
@@ -101,6 +102,12 @@ export default function App() {
   const [investorPayouts, setInvestorPayouts] = useState<InvestorPayout[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
 
+  // Data freshness / version indicators (so a stale phone is easy to recognise)
+  const [lastSyncAt, setLastSyncAt] = useState<number>(0);
+  const [syncOk, setSyncOk] = useState<boolean | null>(null);
+  const [newBuildAvailable, setNewBuildAvailable] = useState<boolean>(false);
+  const lastSyncRef = useRef<number>(0);
+
   // Guest profile is the single source of truth for guest identity:
   // overlay the current profile on every invoice linked by guestId, so a profile edit
   // shows up immediately in lists, prints and edit forms.
@@ -152,6 +159,26 @@ export default function App() {
       setVendors(vnds);
     } catch (err) {
       console.error('Error refreshing app data:', err);
+    } finally {
+      lastSyncRef.current = Date.now();
+      setLastSyncAt(lastSyncRef.current);
+      setSyncOk(getSyncStatus().ok);
+    }
+  };
+
+  // Detects a newer deployment: compares the script bundle this page runs with the one the server serves now
+  const checkForNewBuild = async () => {
+    try {
+      const running = Array.from(document.scripts)
+        .map((el) => el.src)
+        .find((src) => /\/assets\/index-[^/]+\.js/.test(src));
+      if (!running) return; // dev mode
+      const res = await fetch('/', { cache: 'no-store' });
+      const html = await res.text();
+      const served = html.match(/\/assets\/index-[^"']+\.js/);
+      if (served && !running.endsWith(served[0])) setNewBuildAvailable(true);
+    } catch {
+      // offline - nothing to compare
     }
   };
 
@@ -166,6 +193,25 @@ export default function App() {
       }
     }
     loadInitial();
+  }, []);
+
+  // A phone keeps the app open in the background for days: refresh when it comes back to the foreground
+  useEffect(() => {
+    const refreshIfStale = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastSyncRef.current < 30000) return; // at most every 30 s
+      void refreshAllData();
+      void checkForNewBuild();
+    };
+    void checkForNewBuild();
+    document.addEventListener('visibilitychange', refreshIfStale);
+    window.addEventListener('online', refreshIfStale);
+    window.addEventListener('pageshow', refreshIfStale);
+    return () => {
+      document.removeEventListener('visibilitychange', refreshIfStale);
+      window.removeEventListener('online', refreshIfStale);
+      window.removeEventListener('pageshow', refreshIfStale);
+    };
   }, []);
 
   // Update dynamic favicon if logo is configured (Requirement 1)
@@ -675,7 +721,6 @@ export default function App() {
                 date: getCurrentJalaliDate(),
                 guestId: guest.id,
                 guestName: guest.name,
-                guestNationalCode: guest.nationalCode || '',
                 guestPhone: guest.phone || '',
                 guestJob: guest.job || '',
                 notes: '',
@@ -805,7 +850,45 @@ export default function App() {
             onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
           />
         )}
+
+        {/* Version & data freshness */}
+        <div className="no-print max-w-7xl mx-auto px-4 pt-6 text-[11px] text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>
+            نسخه برنامه:{' '}
+            {typeof __APP_BUILD__ !== 'undefined' && __APP_BUILD__
+              ? new Date(__APP_BUILD__).toLocaleString('fa-IR')
+              : 'توسعه'}
+          </span>
+          <span>
+            آخرین بروزرسانی داده: {lastSyncAt ? new Date(lastSyncAt).toLocaleTimeString('fa-IR') : '—'}
+          </span>
+          {syncOk === false && (
+            <span className="text-rose-600 font-bold">
+              ⚠ ارتباط با پایگاه داده برقرار نیست؛ اطلاعات از حافظه‌ی همین دستگاه نمایش داده می‌شود
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => void refreshAllData()}
+            className="text-amber-800 font-bold underline cursor-pointer"
+          >
+            بروزرسانی داده‌ها
+          </button>
+        </div>
       </main>
+
+      {newBuildAvailable && (
+        <div className="no-print fixed bottom-20 md:bottom-4 inset-x-3 z-[60] mx-auto max-w-md bg-amber-900 text-white rounded-2xl shadow-2xl p-3 flex items-center justify-between gap-3 text-xs">
+          <span className="font-bold">نسخه‌ی جدید برنامه آماده است.</span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="bg-white text-amber-900 font-black px-3 py-1.5 rounded-xl cursor-pointer"
+          >
+            بروزرسانی
+          </button>
+        </div>
+      )}
 
       {/* Sales Invoice Printable & Export View Modal */}
       {printingSalesInvoice && (

@@ -21,6 +21,8 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { Guest, SalesInvoice, WalletTransaction } from '../types';
+import { isInvoiceSettled, remainingOf } from '../utils/payments';
+import { isProformaInvoice } from '../utils/guestSync';
 import {
   formatPersianPrice,
   getCurrentJalaliDate,
@@ -143,10 +145,6 @@ export function GuestsListView({
         qDigits.length > 0 && g.phone
           ? toEnglishDigits(g.phone).replace(/\D/g, '').includes(qDigits)
           : false;
-      const matchNationalCode =
-        qDigits.length > 0 && g.nationalCode
-          ? toEnglishDigits(g.nationalCode).replace(/\D/g, '').includes(qDigits)
-          : false;
       const matchJob = qNorm && g.job ? normalizePersianText(g.job).includes(qNorm) : false;
       const matchCity = qNorm && g.city ? normalizePersianText(g.city).includes(qNorm) : false;
       const matchDesc = qNorm && g.description ? normalizePersianText(g.description).includes(qNorm) : false;
@@ -155,7 +153,7 @@ export function GuestsListView({
           ? g.tags.some((t) => normalizePersianText(t).includes(qNorm))
           : false;
 
-      return matchName || matchPhone || matchNationalCode || matchJob || matchCity || matchDesc || matchTags;
+      return matchName || matchPhone || matchJob || matchCity || matchDesc || matchTags;
     });
   }, [guests, searchQuery, jobFilter, cityFilter]);
 
@@ -169,7 +167,6 @@ export function GuestsListView({
     setEditingGuestData({
       name: '',
       phone: '',
-      nationalCode: '',
       job: '',
       city: '',
       description: '',
@@ -233,8 +230,13 @@ export function GuestsListView({
       );
     });
     const totalSpent = invs.reduce((sum, inv) => sum + (Number(inv.totalPayable) || 0), 0);
+    // Outstanding debt = remaining balance of issued (FINAL) invoices; proformas are not debts yet
+    const totalDebt = invs
+      .filter((inv) => !isProformaInvoice(inv))
+      .reduce((sum, inv) => sum + remainingOf(inv), 0);
     return {
       invoicesCount: invs.length,
+      totalDebt,
       totalSpent,
       invoices: invs
     };
@@ -271,7 +273,7 @@ export function GuestsListView({
           <div className="relative md:col-span-5">
             <input
               type="text"
-              placeholder={`جستجوی نام، شماره تماس، کد ملی یا توضیحات ${customerTitle}...`}
+              placeholder={`جستجوی نام، شماره تماس یا توضیحات ${customerTitle}...`}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-8 pr-9 py-2 border border-amber-900/20 rounded-xl text-xs focus:ring-2 focus:ring-amber-700/20 focus:border-amber-700 outline-hidden bg-slate-50/50"
@@ -535,6 +537,14 @@ export function GuestsListView({
                       </span>
                       <span className="font-semibold text-slate-700">{stats.invoicesCount} فاکتور</span>
                     </p>
+                    {stats.totalDebt > 0 && (
+                      <p className="flex items-center justify-between">
+                        <span className="text-rose-600 font-bold">مانده بدهی:</span>
+                        <span className="font-bold text-rose-700 font-mono">
+                          {formatPersianPrice(stats.totalDebt)} تومان
+                        </span>
+                      </p>
+                    )}
                   </div>
 
                   {/* Notes / Description */}
@@ -612,12 +622,6 @@ export function GuestsListView({
                 </p>
               </div>
 
-              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
-                <span className="text-[11px] text-slate-400">کد ملی / شناسه</span>
-                <p className="text-sm font-bold text-slate-800 font-mono mt-0.5">
-                  {selectedGuestForProfile.nationalCode || 'ثبت نشده'}
-                </p>
-              </div>
 
               <div className="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-200">
                 <span className="text-[11px] text-emerald-700">موجودی کیف پول</span>
@@ -625,6 +629,28 @@ export function GuestsListView({
                   {formatPersianPrice(selectedGuestForProfile.walletBalance)} تومان
                 </p>
               </div>
+
+              {(() => {
+                const debt = getGuestStats(selectedGuestForProfile).totalDebt;
+                return (
+                  <div
+                    className={`p-3.5 rounded-2xl border ${
+                      debt > 0 ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <span className={`text-[11px] ${debt > 0 ? 'text-rose-700' : 'text-slate-400'}`}>
+                      مانده بدهی
+                    </span>
+                    <p
+                      className={`text-sm font-bold font-mono mt-0.5 ${
+                        debt > 0 ? 'text-rose-800' : 'text-slate-800'
+                      }`}
+                    >
+                      {debt > 0 ? `${formatPersianPrice(debt)} تومان` : 'بدون بدهی'}
+                    </p>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Description & Preferences */}
@@ -658,7 +684,7 @@ export function GuestsListView({
                             const win = openInvoiceInNewTab(inv.id, 'sales');
                             if (!win && onViewInvoice) onViewInvoice(inv);
                           }}
-                          className="flex items-center justify-between p-3 bg-slate-50 hover:bg-amber-50/70 border border-slate-200 hover:border-amber-300 rounded-xl text-xs transition-all cursor-pointer group"
+                          className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 hover:bg-amber-50/70 border border-slate-200 hover:border-amber-300 rounded-xl text-xs transition-all cursor-pointer group"
                           title="کلیک برای باز کردن فاکتور در تب جدید"
                         >
                           <div className="flex items-center gap-3">
@@ -675,9 +701,17 @@ export function GuestsListView({
                               {formatPersianPrice(inv.totalPayable)} تومان
                             </span>
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              inv.paid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                              isProformaInvoice(inv)
+                                ? 'bg-slate-200 text-slate-700'
+                                : isInvoiceSettled(inv)
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-rose-100 text-rose-800'
                             }`}>
-                              {inv.paid ? 'تسویه شده' : 'معوق'}
+                              {isProformaInvoice(inv)
+                                ? 'پیش‌فاکتور'
+                                : isInvoiceSettled(inv)
+                                  ? 'تسویه شده'
+                                  : `مانده ${formatPersianPrice(remainingOf(inv))}`}
                             </span>
                             <a
                               href={url}
@@ -905,16 +939,6 @@ export function GuestsListView({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">کد ملی / شناسه هویت</label>
-                <input
-                  type="text"
-                  placeholder="۱۰ رقم کد ملی"
-                  value={editingGuestData.nationalCode || ''}
-                  onChange={(e) => setEditingGuestData({ ...editingGuestData, nationalCode: e.target.value })}
-                  className="w-full p-2.5 border border-slate-300 rounded-xl text-xs font-mono focus:ring-2 focus:ring-amber-700 outline-hidden"
-                />
-              </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">توصیف متنی، سلیقه و نیازمندی‌ها</label>

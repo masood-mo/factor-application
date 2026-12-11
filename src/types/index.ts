@@ -117,7 +117,6 @@ export interface Guest {
   id: string;
   name: string;
   phone: string;
-  nationalCode?: string;
   job?: string;
   city?: string;
   description?: string; // notes / dietary / preferences
@@ -194,7 +193,6 @@ export interface SalesInvoice {
   guestId?: string;
   guestName: string;
   guestPhone?: string;
-  guestNationalCode?: string;
   guestJob?: string;
   notes: string;
   items: SalesInvoiceItem[];

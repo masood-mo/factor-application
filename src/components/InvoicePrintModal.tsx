@@ -1,3 +1,4 @@
+import { isInvoiceSettled } from '../utils/payments';
 import React, { useRef, useState } from 'react';
 import { SalesInvoice, LodgeSettings } from '../types';
 import { formatPersianPrice } from '../utils/numberToWords';
@@ -479,11 +480,11 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
               <div className="flex justify-between items-center gap-3 pt-1 border-t border-amber-900/10">
                 <span className="text-slate-500 font-bold">وضعیت تسویه:</span>
                 <span className={`font-bold px-2.5 py-0.5 rounded-full text-[10px] ${
-                  invoice.paid || (invoice.remainingBalance === 0 && Number(invoice.totalPayable) > 0)
+                  isInvoiceSettled(invoice)
                     ? 'bg-emerald-100 text-emerald-800'
                     : 'bg-rose-100 text-rose-800'
                 }`}>
-                  {invoice.paid || (invoice.remainingBalance === 0 && Number(invoice.totalPayable) > 0) ? 'تسویه شده کامل' : 'دارای مانده پرداخت'}
+                  {isInvoiceSettled(invoice) ? 'تسویه شده کامل' : 'دارای مانده پرداخت'}
                 </span>
               </div>
             </div>

@@ -6,6 +6,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
   query,
   orderBy
 } from 'firebase/firestore';
@@ -26,6 +27,7 @@ import {
   Vendor
 } from '../types';
 import { getCurrentJalaliDate, normalizePersianText, toEnglishDigits } from '../utils/persianDate';
+import { computePaymentState, makeSettlementPayment, SETTLEMENT_STAGE_TITLE } from '../utils/payments';
 import {
   applyGuestToInvoice,
   guestIdentityChanged,
@@ -147,7 +149,6 @@ export const DEFAULT_GUESTS: Guest[] = [
     id: 'guest-1',
     name: 'دکتر علیرضا افشار',
     phone: '09121112233',
-    nationalCode: '0012345678',
     job: 'استاد دانشگاه و پژوهشگر معماری',
     city: 'تهران',
     description: 'علاقه‌مند به اتاق‌های آرام و نورگیر، ترجیح غذای ارگانیک و بدون شکر، مشتری وفادار فصل پاییز',
@@ -159,7 +160,6 @@ export const DEFAULT_GUESTS: Guest[] = [
     id: 'guest-2',
     name: 'خانم مهندس سارا صبوری',
     phone: '09358889900',
-    nationalCode: '1287654321',
     job: 'طراح گرافیک و عکاس مستند',
     city: 'اصفهان',
     description: 'عکاس تورهای گلاب‌گیری و علاقه‌مند به کارگاه‌های بوم‌گردی',
@@ -237,12 +237,35 @@ function sanitizeForFirestore<T>(data: T): T {
   }));
 }
 
+// Result of the most recent Firestore call, shown in the UI so it is obvious when a device is only
+// displaying its own local copy of the data (offline / blocked) instead of the shared database.
+export interface SyncStatus {
+  ok: boolean | null; // null = nothing has been tried yet
+  at: number; // epoch ms of the last attempt
+  error?: string;
+}
+let lastSyncStatus: SyncStatus = { ok: null, at: 0 };
+export function getSyncStatus(): SyncStatus {
+  return lastSyncStatus;
+}
+
 async function safeFirestoreOp<T>(op: () => Promise<T>, timeoutMs = 15000): Promise<T | null> {
   try {
-    const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs));
-    return await Promise.race([op(), timeoutPromise]);
+    let timedOut = false;
+    const timeoutPromise = new Promise<null>((resolve) =>
+      setTimeout(() => {
+        timedOut = true;
+        resolve(null);
+      }, timeoutMs)
+    );
+    const result = await Promise.race([op(), timeoutPromise]);
+    lastSyncStatus = timedOut && result === null
+      ? { ok: false, at: Date.now(), error: 'timeout' }
+      : { ok: true, at: Date.now() };
+    return result;
   } catch (err) {
     console.warn('Firestore operation error (fallback to local):', err);
+    lastSyncStatus = { ok: false, at: Date.now(), error: err instanceof Error ? err.message : String(err) };
     return null;
   }
 }
@@ -325,6 +348,9 @@ function mergeCollections<T extends { id: string; updatedAt?: string; createdAt?
   }
   for (const item of remoteList) {
     if (item && item.id && !deletedSet.has(item.id)) {
+      const local = map.get(item.id);
+      // Offline: keep this device's copy when it is at least as new as the remote copy
+      if (local && local.updatedAt && item.updatedAt && local.updatedAt >= item.updatedAt) continue;
       map.set(item.id, item);
     }
   }
@@ -357,6 +383,53 @@ async function fetchFromD1<T>(table: string): Promise<T[] | null> {
     // Ignore
   }
   return null;
+}
+
+// --- National code removal (guest information no longer stores it) ---
+function purgeLegacyField(collectionName: string, ids: string[], field: string): void {
+  if (ids.length === 0) return;
+  void safeFirestoreOp(async () => {
+    await Promise.all(ids.map((id) => updateDoc(doc(db, collectionName, id), { [field]: deleteField() })));
+  });
+}
+
+// --- Sales invoice payment normalisation ---
+/**
+ * Re-derives the payment state of a stored sales invoice from its payment rows.
+ * Legacy invoices that were settled with the "paid" flag only (no payment rows) get an explicit
+ * settlement payment of the amount that was settled, so a later price change leaves a visible debt.
+ */
+function normalizeSalesInvoice(raw: SalesInvoice): SalesInvoice {
+  const totalPayable = Number(raw.totalPayable) || 0;
+  let payments = Array.isArray(raw.payments) ? raw.payments : [];
+  if (payments.length === 0) {
+    const legacyPaid = Number(raw.totalPaidAmount) > 0 ? Number(raw.totalPaidAmount) : raw.paid ? totalPayable : 0;
+    if (legacyPaid > 0) {
+      payments = [
+        {
+          ...makeSettlementPayment(raw.id, legacyPaid, raw.paymentDate || raw.date || getCurrentJalaliDate()),
+          id: `pay-legacy-${raw.id}`,
+          createdAt: raw.updatedAt || raw.createdAt || new Date().toISOString()
+        }
+      ];
+    }
+  }
+  const state = computePaymentState(totalPayable, payments);
+  const { guestNationalCode: _legacyNationalCode, ...rest } = raw as SalesInvoice & { guestNationalCode?: string };
+  return {
+    ...rest,
+    invoiceKind: raw.invoiceKind || 'FINAL',
+    payments,
+    totalPaidAmount: state.totalPaidAmount,
+    remainingBalance: state.remainingBalance,
+    paid: state.paid,
+    paymentDate: state.paid ? raw.paymentDate || '' : ''
+  };
+}
+
+/** Firestore payload for a sales invoice (also deletes the removed national code field if still stored). */
+function salesInvoiceForFirestore(inv: SalesInvoice) {
+  return { ...sanitizeForFirestore(inv), guestNationalCode: deleteField() };
 }
 
 // --- Settings Operations ---
@@ -725,7 +798,18 @@ export async function fetchGuests(): Promise<Guest[]> {
       }
     }
     const isAuth = snap !== null;
-    const merged = mergeCollections('guests', cached, combinedRemote, isAuth);
+    const mergedRaw = mergeCollections('guests', cached, combinedRemote, isAuth);
+    // The national code is no longer part of guest information: strip it everywhere it still lingers
+    const legacyIds = mergedRaw.filter((g) => 'nationalCode' in (g as object)).map((g) => g.id);
+    const merged = mergedRaw.map((g) => {
+      if (!('nationalCode' in (g as object))) return g;
+      const { nationalCode: _removed, ...clean } = g as Guest & { nationalCode?: string };
+      return clean as Guest;
+    });
+    if (legacyIds.length > 0) {
+      purgeLegacyField('guests', legacyIds, 'nationalCode');
+      merged.filter((g) => legacyIds.includes(g.id)).forEach((g) => syncToD1('guests', g));
+    }
     setLocalCache('guests', merged);
     return merged;
   } catch {
@@ -783,7 +867,7 @@ async function propagateGuestToLinkedRecords(
   await Promise.all(
     changedInvoices.map((inv) =>
       safeFirestoreOp(async () => {
-        await setDoc(doc(db, 'sales_invoices', inv.id), sanitizeForFirestore(inv), { merge: true });
+        await setDoc(doc(db, 'sales_invoices', inv.id), salesInvoiceForFirestore(inv), { merge: true });
       })
     )
   );
@@ -797,7 +881,6 @@ export async function saveGuest(guest: Partial<Guest>, options: SaveGuestOptions
     id,
     name: guest.name || 'مهمان جدید',
     phone: guest.phone || '',
-    nationalCode: guest.nationalCode || '',
     job: guest.job || '',
     city: guest.city || '',
     description: guest.description || '',
@@ -813,7 +896,7 @@ export async function saveGuest(guest: Partial<Guest>, options: SaveGuestOptions
   setLocalCache('guests', list);
 
   await safeFirestoreOp(async () => {
-    await setDoc(doc(db, 'guests', id), sanitizeForFirestore(guestObj), { merge: true });
+    await setDoc(doc(db, 'guests', id), { ...sanitizeForFirestore(guestObj), nationalCode: deleteField() }, { merge: true });
   });
   syncToD1('guests', guestObj);
 
@@ -1209,25 +1292,7 @@ export async function fetchSalesInvoices(): Promise<SalesInvoice[]> {
     const snap = await safeFirestoreOp(() => getDocs(q));
     const remoteList: SalesInvoice[] = [];
     if (snap && !snap.empty) {
-      snap.forEach((d) => {
-        const data = d.data();
-        const totalPayable = Number(data.totalPayable) || 0;
-        const payments = data.payments || [];
-        const totalPaidAmount = payments.length > 0 
-          ? payments.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0)
-          : (data.paid ? totalPayable : 0);
-        const remainingBalance = Math.max(0, totalPayable - totalPaidAmount);
-        
-        remoteList.push({
-          id: d.id,
-          ...data,
-          invoiceKind: data.invoiceKind || 'FINAL',
-          payments,
-          totalPaidAmount,
-          remainingBalance,
-          paid: remainingBalance === 0 && totalPayable > 0 ? true : (data.paid ?? false)
-        } as SalesInvoice);
-      });
+      snap.forEach((d) => remoteList.push({ id: d.id, ...d.data() } as SalesInvoice));
     }
     const d1Data = await fetchFromD1<SalesInvoice>('sales_invoices');
     const combinedRemote = [...remoteList];
@@ -1239,7 +1304,15 @@ export async function fetchSalesInvoices(): Promise<SalesInvoice[]> {
       }
     }
     const isAuth = snap !== null;
-    const merged = mergeCollections('sales_invoices', cached, combinedRemote, isAuth);
+    const mergedRaw = mergeCollections('sales_invoices', cached, combinedRemote, isAuth);
+
+    // Re-derive payment state from payment rows (never trust a stale "paid" flag) and drop the national code
+    const legacyInvoiceIds = mergedRaw.filter((i) => 'guestNationalCode' in (i as object)).map((i) => i.id);
+    const merged = mergedRaw.map(normalizeSalesInvoice);
+    if (legacyInvoiceIds.length > 0) {
+      purgeLegacyField('sales_invoices', legacyInvoiceIds, 'guestNationalCode');
+      merged.filter((i) => legacyInvoiceIds.includes(i.id)).forEach((i) => syncToD1('sales_invoices', i));
+    }
 
     // Dynamic category name sync for invoice items based on current sales categories
     const currentCats = getLocalCache<Category[]>('categories', DEFAULT_CATEGORIES);
@@ -1261,7 +1334,7 @@ export async function fetchSalesInvoices(): Promise<SalesInvoice[]> {
     setLocalCache('sales_invoices', merged);
     return merged;
   } catch {
-    return cached;
+    return cached.map(normalizeSalesInvoice);
   }
 }
 
@@ -1290,12 +1363,15 @@ export async function saveSalesInvoice(
   const id = targetId || `inv-s-${Date.now()}`;
   unmarkDeleted('sales_invoices', id);
   const totalPayable = Number(invoice.totalPayable) || 0;
-  const payments = invoice.payments || [];
-  const totalPaidAmount = payments.length > 0
-    ? payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
-    : (invoice.paid ? totalPayable : (Number(invoice.totalPaidAmount) || 0));
-  const remainingBalance = Math.max(0, totalPayable - totalPaidAmount);
-  const isFullyPaid = (totalPayable > 0 && remainingBalance === 0) || (invoice.paid ?? false);
+  let payments = invoice.payments || [];
+  if (payments.length === 0 && invoice.paid) {
+    // Caller says "settled" but has no payment rows (backup restore / legacy data): record the settled amount
+    // explicitly instead of treating whatever the NEW total is as paid.
+    const settledAmount = Number(invoice.totalPaidAmount) > 0 ? Number(invoice.totalPaidAmount) : totalPayable;
+    payments = [makeSettlementPayment(id, settledAmount, invoice.paymentDate || getCurrentJalaliDate())];
+  }
+  // Payment state is always derived from the payment rows, never from a (possibly stale) "paid" flag
+  const { totalPaidAmount, remainingBalance, paid: isFullyPaid } = computePaymentState(totalPayable, payments);
 
   const invoiceObj: SalesInvoice = {
     id,
@@ -1306,7 +1382,6 @@ export async function saveSalesInvoice(
     guestId: invoice.guestId || '',
     guestName: invoice.guestName || '',
     guestPhone: invoice.guestPhone || '',
-    guestNationalCode: invoice.guestNationalCode || '',
     guestJob: invoice.guestJob || '',
     notes: invoice.notes || '',
     items: invoice.items || [],
@@ -1319,7 +1394,7 @@ export async function saveSalesInvoice(
     totalPaidAmount,
     remainingBalance,
     paid: isFullyPaid,
-    paymentDate: invoice.paymentDate || (isFullyPaid ? getCurrentJalaliDate() : ''),
+    paymentDate: isFullyPaid ? invoice.paymentDate || getCurrentJalaliDate() : '',
     createdAt: invoice.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };
@@ -1335,7 +1410,6 @@ export async function saveSalesInvoice(
     try {
       const guests = getLocalCache<Guest[]>('guests', DEFAULT_GUESTS);
       const cleanPhone = toEnglishDigits(invoiceObj.guestPhone || '').replace(/\D/g, '');
-      const cleanNationalCode = toEnglishDigits(invoiceObj.guestNationalCode || '').replace(/\D/g, '');
       const normName = normalizePersianText(invoiceObj.guestName);
 
       let existingGuest: Guest | undefined;
@@ -1348,11 +1422,6 @@ export async function saveSalesInvoice(
       if (!existingGuest && cleanPhone.length >= 10) {
         existingGuest = guests.find(
           (g) => g.phone && toEnglishDigits(g.phone).replace(/\D/g, '') === cleanPhone
-        );
-      }
-      if (!existingGuest && cleanNationalCode.length >= 8) {
-        existingGuest = guests.find(
-          (g) => g.nationalCode && toEnglishDigits(g.nationalCode).replace(/\D/g, '') === cleanNationalCode
         );
       }
       if (!existingGuest && normName) {
@@ -1371,12 +1440,11 @@ export async function saveSalesInvoice(
         const incoming = {
           name: invoiceObj.guestName.trim(),
           phone: (invoiceObj.guestPhone || '').trim(),
-          nationalCode: (invoiceObj.guestNationalCode || '').trim(),
           job: (invoiceObj.guestJob || '').trim(),
         };
         // When the invoice is explicitly linked to this guest, the user's edit is authoritative
         // (including clearing a field). When it was only matched heuristically, never blank out profile data.
-        (['name', 'phone', 'nationalCode', 'job'] as const).forEach((key) => {
+        (['name', 'phone', 'job'] as const).forEach((key) => {
           const nextVal = incoming[key];
           const curVal = (existingGuest![key] || '').trim();
           if (nextVal === curVal) return;
@@ -1394,7 +1462,6 @@ export async function saveSalesInvoice(
           id: newGuestId,
           name: invoiceObj.guestName.trim(),
           phone: invoiceObj.guestPhone ? invoiceObj.guestPhone.trim() : '',
-          nationalCode: invoiceObj.guestNationalCode ? invoiceObj.guestNationalCode.trim() : '',
           job: invoiceObj.guestJob ? invoiceObj.guestJob.trim() : '',
           city: '',
           description: `ثبت خودکار همزمان با صدور فاکتور ${invoiceObj.serialNumber}`,
@@ -1422,7 +1489,7 @@ export async function saveSalesInvoice(
 
   // 3. Sync to Firestore (timeout-protected so UI never hangs)
   await safeFirestoreOp(async () => {
-    await setDoc(doc(db, 'sales_invoices', id), sanitizeForFirestore(invoiceObj), { merge: true });
+    await setDoc(doc(db, 'sales_invoices', id), salesInvoiceForFirestore(invoiceObj), { merge: true });
   });
 
   // 4. Cloudflare D1 Sync
@@ -1441,47 +1508,31 @@ export async function deleteSalesInvoice(id: string): Promise<void> {
   });
 }
 
+/**
+ * "Mark as settled" button. Settling adds ONE settlement payment for exactly the remaining amount
+ * (so the payment rows keep adding up to the total); un-settling removes the system settlement
+ * payment(s) only and never real payments entered by the user.
+ */
 export async function toggleSalesInvoicePaid(id: string, paid: boolean): Promise<void> {
   const list = getLocalCache<SalesInvoice[]>('sales_invoices', []);
-  const idx = list.findIndex(i => i.id === id);
-  if (idx >= 0) {
-    const inv = list[idx];
-    inv.paid = paid;
-    inv.totalPaidAmount = paid ? inv.totalPayable : 0;
-    inv.remainingBalance = paid ? 0 : inv.totalPayable;
-    inv.paymentDate = paid ? getCurrentJalaliDate() : '';
-    setLocalCache('sales_invoices', list);
+  const found = list.find((i) => i.id === id);
+  if (!found) return;
+  const inv = normalizeSalesInvoice(found);
+
+  let payments = [...(inv.payments || [])];
+  if (paid) {
+    const { remainingBalance } = computePaymentState(inv.totalPayable, payments);
+    if (remainingBalance > 0) {
+      payments.push(makeSettlementPayment(id, remainingBalance, getCurrentJalaliDate()));
+    }
+  } else {
+    payments = payments.filter((p) => p.stageTitle !== SETTLEMENT_STAGE_TITLE);
   }
 
-  safeFirestoreOp(async () => {
-    const docRef = doc(db, 'sales_invoices', id);
-    const snap = await getDoc(docRef);
-    if (snap.exists()) {
-      const data = snap.data();
-      const total = Number(data.totalPayable) || 0;
-      const curPayments = data.payments || [];
-      let newPayments = [...curPayments];
-      if (paid && curPayments.length === 0) {
-        newPayments.push({
-          id: `pay-${Date.now()}`,
-          invoiceId: id,
-          invoiceType: 'SALES',
-          amount: total,
-          date: getCurrentJalaliDate(),
-          method: 'POS',
-          stageTitle: 'تسویه کامل',
-          createdAt: new Date().toISOString()
-        });
-      }
-      await updateDoc(docRef, {
-        paid,
-        payments: newPayments,
-        totalPaidAmount: paid ? total : 0,
-        remainingBalance: paid ? 0 : total,
-        paymentDate: paid ? getCurrentJalaliDate() : ''
-      });
-    }
-  });
+  await saveSalesInvoice(
+    { ...inv, payments, paid: false, totalPaidAmount: 0, paymentDate: '' },
+    { syncGuest: false }
+  );
 }
 
 // --- Purchase Invoice Operations ---

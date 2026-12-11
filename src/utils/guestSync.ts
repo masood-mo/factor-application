@@ -2,7 +2,7 @@ import { Guest, SalesInvoice } from '../types';
 
 /**
  * Guest profile is the single source of truth for a guest's identity
- * (name, phone, national code, job). Sales invoices keep a snapshot of those
+ * (name, phone, job). Sales invoices keep a snapshot of those
  * fields (for printing / offline use) plus a `guestId` link. These helpers keep
  * the snapshot in sync with the profile.
  */
@@ -10,7 +10,6 @@ import { Guest, SalesInvoice } from '../types';
 export interface GuestIdentitySnapshot {
   guestName: string;
   guestPhone: string;
-  guestNationalCode: string;
   guestJob: string;
 }
 
@@ -18,7 +17,6 @@ export function guestIdentityFields(guest: Guest): GuestIdentitySnapshot {
   return {
     guestName: (guest.name || '').trim(),
     guestPhone: (guest.phone || '').trim(),
-    guestNationalCode: (guest.nationalCode || '').trim(),
     guestJob: (guest.job || '').trim(),
   };
 }
@@ -30,7 +28,6 @@ export function guestIdentityChanged(a: Guest, b: Guest): boolean {
   return (
     x.guestName !== y.guestName ||
     x.guestPhone !== y.guestPhone ||
-    x.guestNationalCode !== y.guestNationalCode ||
     x.guestJob !== y.guestJob
   );
 }
@@ -46,7 +43,6 @@ export function applyGuestToInvoice<T extends Partial<SalesInvoice>>(inv: T, gue
     inv.guestId === guest.id &&
     (inv.guestName || '') === next.guestName &&
     (inv.guestPhone || '') === next.guestPhone &&
-    (inv.guestNationalCode || '') === next.guestNationalCode &&
     (inv.guestJob || '') === next.guestJob
   ) {
     return inv;
@@ -68,7 +64,6 @@ export function sameInvoiceIdentity(a: Partial<SalesInvoice>, b: Partial<SalesIn
   return (
     t(a.guestName) === t(b.guestName) &&
     t(a.guestPhone) === t(b.guestPhone) &&
-    t(a.guestNationalCode) === t(b.guestNationalCode) &&
     t(a.guestJob) === t(b.guestJob)
   );
 }

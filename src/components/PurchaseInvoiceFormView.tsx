@@ -616,9 +616,9 @@ export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = (
           </div>
 
           {/* Purchase Items Table (All 9 Columns) */}
-          <div className="overflow-x-auto min-h-[380px] pb-32">
-            <table className="w-full text-right text-xs">
-              <thead className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold">
+          <div className="md:overflow-x-auto md:min-h-[380px] md:pb-32">
+            <table className="block md:table w-full text-right text-xs">
+              <thead className="hidden md:table-header-group bg-slate-100 border-b border-slate-200 text-slate-700 font-bold">
                 <tr>
                   <th className="px-2 py-3 text-center w-10">ردیف</th>
                   <th className="px-3 py-3 min-w-[280px]">نام کالا (با جستجوی خودکار)</th>
@@ -633,7 +633,7 @@ export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = (
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="block md:table-row-group divide-y divide-slate-200">
                 {items.map((row, idx) => {
                   const filteredItemSuggestions = (row.itemName || '').trim()
                     ? existingItems.filter((it) =>
@@ -642,13 +642,15 @@ export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = (
                     : existingItems.slice(0, 8);
 
                   return (
-                    <tr key={row.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-2 py-2 text-center font-bold text-slate-500 bg-slate-50">
+                    <tr key={row.id} className="grid grid-cols-2 gap-x-2 gap-y-1 p-3 md:table-row md:p-0 hover:bg-slate-50 transition-colors">
+                      <td className="order-1 block md:table-cell px-2 py-2 text-right md:text-center font-bold text-slate-500 bg-slate-50">
+                        <span className="md:hidden font-bold text-slate-600 ml-1">ردیف</span>
                         {idx + 1}
                       </td>
 
                       {/* Item Name with Autocomplete */}
-                      <td className="px-2 py-2 min-w-[280px]">
+                      <td className="order-3 col-span-2 block md:table-cell px-2 py-2 md:min-w-[280px]">
+                        <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">نام کالا</span>
                         <div className="space-y-1">
                           <div className="relative">
                             <input
@@ -751,7 +753,8 @@ export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = (
                       </td>
 
                       {/* Unit auto-set based on catalog item or customizable */}
-                      <td className="px-1 py-2">
+                      <td className="order-4 block md:table-cell px-1 py-2">
+                        <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">واحد اندازه‌گیری</span>
                         <select
                           value={row.unit}
                           onChange={(e) => handleItemChange(idx, 'unit', e.target.value)}
@@ -768,7 +771,8 @@ export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = (
                         </select>
                       </td>
 
-                    <td className="px-1 py-2">
+                    <td className="order-5 block md:table-cell px-1 py-2">
+                      <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">تعداد / مقدار</span>
                       <input
                         type="number"
                         min="0.01"
@@ -779,7 +783,8 @@ export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = (
                       />
                     </td>
 
-                    <td className="px-2 py-2">
+                    <td className="order-6 col-span-2 block md:table-cell px-2 py-2">
+                      <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">قیمت خرید واحد (تومان)</span>
                       <input
                         type="number"
                         min="0"
@@ -790,11 +795,13 @@ export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = (
                       />
                     </td>
 
-                    <td className="px-2 py-2 font-bold text-slate-700 bg-slate-50">
+                    <td className="order-7 block md:table-cell px-2 py-2 font-bold text-slate-700 bg-slate-50">
+                      <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">جمع مبلغ</span>
                       {formatPersianPrice(row.totalPrice)}
                     </td>
 
-                    <td className="px-2 py-2">
+                    <td className="order-8 block md:table-cell px-2 py-2">
+                      <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">تخفیف</span>
                       <input
                         type="number"
                         min="0"
@@ -805,11 +812,13 @@ export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = (
                       />
                     </td>
 
-                    <td className="px-2 py-2 font-extrabold text-emerald-900 bg-emerald-50">
+                    <td className="order-9 col-span-2 block md:table-cell px-2 py-2 font-extrabold text-emerald-900 bg-emerald-50">
+                      <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">جمع مبلغ پرداخت شده</span>
                       {formatPersianPrice(row.paidAmount)}
                     </td>
 
-                    <td className="px-2 py-2">
+                    <td className="order-10 col-span-2 block md:table-cell px-2 py-2">
+                      <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">توضیحات ردیف</span>
                       <input
                         type="text"
                         value={row.description}
@@ -819,7 +828,7 @@ export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = (
                       />
                     </td>
 
-                    <td className="px-2 py-2 text-center">
+                    <td className="order-2 block md:table-cell px-2 py-2 text-left md:text-center">
                       <button
                         type="button"
                         onClick={() => handleRemoveRow(idx)}
@@ -835,21 +844,24 @@ export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = (
             </tbody>
 
               {/* Totals Summary Row */}
-              <tfoot className="bg-emerald-100/60 font-bold text-slate-900 border-t-2 border-emerald-300">
-                <tr>
-                  <td colSpan={5} className="px-4 py-3 text-left font-black">
+              <tfoot className="block md:table-footer-group bg-emerald-100/60 font-bold text-slate-900 border-t-2 border-emerald-300">
+                <tr className="grid grid-cols-1 gap-1 p-3 md:table-row md:p-0">
+                  <td colSpan={5} className="block md:table-cell px-4 py-1 md:py-3 text-right md:text-left font-black">
                     جمع کل مبالغ فاکتور خرید:
                   </td>
-                  <td className="px-2 py-3 font-bold text-slate-800">
+                  <td className="flex items-center justify-between md:table-cell px-2 py-1 md:py-3 font-bold text-slate-800">
+                    <span className="md:hidden text-[11px] text-slate-500">جمع مبلغ:</span>
                     {formatPersianPrice(totalAmount)}
                   </td>
-                  <td className="px-2 py-3 font-bold text-rose-600">
+                  <td className="flex items-center justify-between md:table-cell px-2 py-1 md:py-3 font-bold text-rose-600">
+                    <span className="md:hidden text-[11px] text-slate-500">جمع تخفیف:</span>
                     {formatPersianPrice(totalDiscount)}
                   </td>
-                  <td className="px-2 py-3 font-extrabold text-emerald-900 text-sm">
-                    {formatPersianPrice(totalPaid)} تومان
+                  <td className="flex items-center justify-between md:table-cell px-2 py-1 md:py-3 font-extrabold text-emerald-900 text-sm">
+                    <span className="md:hidden text-[11px] text-slate-500">جمع پرداخت شده:</span>
+                    <span>{formatPersianPrice(totalPaid)} تومان</span>
                   </td>
-                  <td colSpan={2}></td>
+                  <td colSpan={2} className="hidden md:table-cell"></td>
                 </tr>
               </tfoot>
             </table>

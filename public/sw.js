@@ -1,4 +1,4 @@
-const CACHE_NAME = 'boomgard-accounting-v3';
+const CACHE_NAME = 'boomgard-accounting-v4';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -26,6 +26,9 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   // Only handle GET requests
   if (event.request.method !== 'GET') return;
+
+  // Never cache or intercept API calls (guests, invoices, ... must always come fresh from the server)
+  if (new URL(event.request.url).pathname.startsWith('/api/')) return;
   
   // Network first strategy to always get latest build
   event.respondWith(

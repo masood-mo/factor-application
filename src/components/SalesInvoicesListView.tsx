@@ -1,3 +1,4 @@
+import { isInvoiceSettled, remainingOf } from '../utils/payments';
 import React, { useState } from 'react';
 import { SalesInvoice } from '../types';
 import { formatPersianPrice } from '../utils/numberToWords';
@@ -78,8 +79,8 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
       (inv.guestPhone && inv.guestPhone.includes(searchQuery));
     
     let matchesStatus = true;
-    if (statusFilter === 'PAID') matchesStatus = !!inv.paid;
-    else if (statusFilter === 'UNPAID') matchesStatus = !inv.paid;
+    if (statusFilter === 'PAID') matchesStatus = isInvoiceSettled(inv);
+    else if (statusFilter === 'UNPAID') matchesStatus = !isInvoiceSettled(inv);
     else if (statusFilter === 'PROFORMA') matchesStatus = inv.status === 'PROFORMA' || inv.invoiceKind === 'PROFORMA';
     else if (statusFilter === 'FINAL') matchesStatus = inv.status !== 'PROFORMA' && inv.invoiceKind !== 'PROFORMA';
 
@@ -189,9 +190,9 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
 
       {/* Main Table */}
       <div className="bg-white rounded-3xl border border-amber-900/15 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-right text-xs">
-            <thead className="bg-slate-900 text-white">
+        <div className="md:overflow-x-auto">
+          <table className="block md:table w-full text-right text-xs">
+            <thead className="hidden md:table-header-group bg-slate-900 text-white">
               <tr>
                 <th className="px-3 py-3 text-center">شماره سند</th>
                 <th className="px-3 py-3">تاریخ</th>
@@ -204,7 +205,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="block md:table-row-group divide-y divide-slate-100">
               {filteredInvoices.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="text-center py-10 text-slate-400">
@@ -214,19 +215,24 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
               ) : (
                 filteredInvoices.map((inv) => {
                   const isProforma = inv.status === 'PROFORMA' || inv.invoiceKind === 'PROFORMA';
-                  const isFullyPaid = inv.paid || (inv.remainingBalance === 0 && Number(inv.totalPayable) > 0);
+                  const isFullyPaid = isInvoiceSettled(inv);
+                  const debtLeft = remainingOf(inv);
 
                   return (
                     <tr
                       key={inv.id}
-                      className="hover:bg-amber-50/40 transition-colors group cursor-pointer"
+                      className="grid grid-cols-2 gap-x-2 gap-y-1 p-3 md:table-row md:p-0 hover:bg-amber-50/40 transition-colors group cursor-pointer"
                       onClick={() => onSelectEdit(inv)}
                     >
-                      <td className="px-3 py-3 font-mono font-bold text-amber-900 text-center">
+                      <td className="order-1 block md:table-cell px-3 py-1 md:py-3 font-mono font-bold text-amber-900 text-right md:text-center">
+                        <span className="md:hidden block text-[10px] font-bold text-slate-400 mb-0.5">شماره سند</span>
                         {inv.serialNumber}
                       </td>
-                      <td className="px-3 py-3 font-bold text-slate-700">{formatPersianDate(inv.date)}</td>
-                      <td className="px-4 py-3 font-bold text-slate-900">
+                      <td className="order-4 block md:table-cell px-3 py-1 md:py-3 font-bold text-slate-700">
+                        <span className="md:hidden block text-[10px] font-bold text-slate-400 mb-0.5">تاریخ</span>
+                        {formatPersianDate(inv.date)}
+                      </td>
+                      <td className="order-3 col-span-2 block md:table-cell px-3 md:px-4 py-1 md:py-3 font-bold text-slate-900">
                         {inv.guestName}
                         {inv.guestPhone && (
                           <span className="block text-[10px] text-slate-400 font-normal font-mono">
@@ -234,22 +240,24 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                           </span>
                         )}
                       </td>
-                      <td className="px-3 py-3">
+                      <td className="order-2 block md:table-cell px-3 py-1 md:py-3 text-left md:text-right">
                         <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${
                           isProforma ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-slate-100 text-slate-700'
                         }`}>
                           {isProforma ? 'پیش‌فاکتور' : 'فاکتور قطعی'}
                         </span>
                       </td>
-                      <td className="px-3 py-3 text-slate-600 font-mono font-semibold">
+                      <td className="order-6 block md:table-cell px-3 py-1 md:py-3 text-slate-600 font-mono font-semibold">
+                        <span className="md:hidden block text-[10px] font-bold text-slate-400 mb-0.5">جمع اقلام</span>
                         {formatPersianPrice(inv.totalItemsAmount)}
                       </td>
-                      <td className="px-3 py-3 font-black font-mono text-amber-950 text-sm">
+                      <td className="order-5 block md:table-cell px-3 py-1 md:py-3 font-black font-mono text-amber-950 text-sm">
+                        <span className="md:hidden block text-[10px] font-bold text-slate-400 mb-0.5">مبلغ نهایی</span>
                         {formatPersianPrice(inv.totalPayable)}
                       </td>
 
                       {/* Paid Toggle Button */}
-                      <td className="px-3 py-3 text-center" onClick={(e) => e.stopPropagation()}>
+                      <td className="order-7 col-span-2 block md:table-cell px-3 py-1 md:py-3 text-right md:text-center" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           onClick={() => onTogglePaid(inv.id, !isFullyPaid)}
@@ -261,13 +269,13 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                           title="تغییر وضعیت تسویه"
                         >
                           {isFullyPaid ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> : <Clock className="w-3.5 h-3.5 text-rose-600" />}
-                          <span>{isFullyPaid ? 'تسویه کامل' : 'دارای مانده'}</span>
+                          <span>{isFullyPaid ? 'تسویه کامل' : debtLeft > 0 ? `مانده ${formatPersianPrice(debtLeft)}` : 'دارای مانده'}</span>
                         </button>
                       </td>
 
                       {/* Row Actions */}
-                      <td className="px-3 py-3 text-center" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-center gap-1">
+                      <td className="order-8 col-span-2 block md:table-cell px-3 py-1 md:py-3 text-center border-t border-slate-100 md:border-0 mt-1 md:mt-0" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex flex-wrap items-center justify-center gap-1">
                           {/* WhatsApp Direct */}
                           <button
                             onClick={() => handleDirectShare(inv, 'whatsapp')}

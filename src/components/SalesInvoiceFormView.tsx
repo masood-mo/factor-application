@@ -80,10 +80,8 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
   const [guestId, setGuestId] = useState<string | undefined>(invoiceToEdit?.guestId);
   const [guestName, setGuestName] = useState<string>(invoiceToEdit?.guestName || '');
   const [guestPhone, setGuestPhone] = useState<string>(invoiceToEdit?.guestPhone || '');
-  const [guestNationalCode, setGuestNationalCode] = useState<string>(invoiceToEdit?.guestNationalCode || '');
   const [guestJob, setGuestJob] = useState<string>(invoiceToEdit?.guestJob || '');
   const [notes, setNotes] = useState<string>(invoiceToEdit?.notes || '');
-  const [paid, setPaid] = useState<boolean>(invoiceToEdit?.paid ?? false);
 
   // Autocomplete UI states
   const [showGuestSuggestions, setShowGuestSuggestions] = useState(false);
@@ -169,10 +167,8 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
       setGuestId(resolvedGuestId);
       setGuestName(currentGuest ? currentGuest.name || '' : invoiceToEdit.guestName);
       setGuestPhone(currentGuest ? currentGuest.phone || '' : invoiceToEdit.guestPhone || '');
-      setGuestNationalCode(currentGuest ? currentGuest.nationalCode || '' : invoiceToEdit.guestNationalCode || '');
       setGuestJob(currentGuest ? currentGuest.job || '' : invoiceToEdit.guestJob || '');
       setNotes(invoiceToEdit.notes || '');
-      setPaid(invoiceToEdit.paid);
       setItems(invoiceToEdit.items || []);
       setPayments(invoiceToEdit.payments || []);
     }
@@ -302,7 +298,6 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
     setGuestId(guest.id);
     setGuestName(guest.name);
     setGuestPhone(guest.phone || '');
-    setGuestNationalCode(guest.nationalCode || '');
     setGuestJob(guest.job || '');
     setShowGuestSuggestions(false);
   };
@@ -333,7 +328,6 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
       ? {
           name: invoiceToEdit.guestName,
           phone: invoiceToEdit.guestPhone,
-          nationalCode: invoiceToEdit.guestNationalCode,
           job: invoiceToEdit.guestJob
         }
       : linkedGuest;
@@ -342,7 +336,6 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
       identityBaseline &&
       (guestName.trim() !== (identityBaseline.name || '').trim() ||
         guestPhone.trim() !== (identityBaseline.phone || '').trim() ||
-        guestNationalCode.trim() !== (identityBaseline.nationalCode || '').trim() ||
         guestJob.trim() !== (identityBaseline.job || '').trim())
   );
 
@@ -434,7 +427,6 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
     const incomingName = parsedData.guestName || parsedData.customerOrVendorName || parsedData.customerName;
     if (incomingName && incomingName.trim()) setGuestName(incomingName.trim());
     if (parsedData.phone || parsedData.guestPhone) setGuestPhone(parsedData.phone || parsedData.guestPhone);
-    if (parsedData.nationalCode || parsedData.guestNationalCode) setGuestNationalCode(parsedData.nationalCode || parsedData.guestNationalCode);
     if (parsedData.job || parsedData.guestJob) setGuestJob(parsedData.job || parsedData.guestJob);
     if (parsedData.date) setDate(parsedData.date);
     if (parsedData.notes) setNotes(parsedData.notes);
@@ -668,7 +660,6 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
         guestId,
         guestName: guestName.trim(),
         guestPhone: guestPhone.trim(),
-        guestNationalCode: guestNationalCode.trim(),
         guestJob: guestJob.trim(),
         notes,
         items: processedItems,
@@ -680,7 +671,7 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
         payments,
         totalPaidAmount,
         remainingBalance,
-        paid: isFullySettled || paid,
+        paid: isFullySettled,
       });
 
       // Retain the saved invoice ID and details so that subsequent edits, payments, or item changes update this invoice
@@ -715,10 +706,8 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
     setGuestId(undefined);
     setGuestName('');
     setGuestPhone('');
-    setGuestNationalCode('');
     setGuestJob('');
     setNotes('');
-    setPaid(false);
     setPayments([]);
     setItems([
       {
@@ -868,7 +857,7 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
           </div>
 
           {/* Customer / Guest Detail Card */}
-          <div className="p-5 border-b border-amber-900/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="p-5 border-b border-amber-900/10 grid grid-cols-1 sm:grid-cols-3 gap-4">
             
             {/* Name with Autocomplete */}
             <div className="relative">
@@ -918,10 +907,9 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
                     if (match) {
                       setGuestId(match.id);
                       if (!guestPhone && match.phone) setGuestPhone(match.phone);
-                      if (!guestNationalCode && match.nationalCode) setGuestNationalCode(match.nationalCode);
                       if (!guestJob && match.job) setGuestJob(match.job);
                     }
-                  } else if (!val.trim() && !guestPhone.trim() && !guestNationalCode.trim() && !guestJob.trim()) {
+                  } else if (!val.trim() && !guestPhone.trim() && !guestJob.trim()) {
                     setGuestId(undefined);
                   }
                   setShowGuestSuggestions(true);
@@ -991,7 +979,6 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
                     if (match) {
                       setGuestId(match.id);
                       if (!guestName) setGuestName(match.name);
-                      if (!guestNationalCode && match.nationalCode) setGuestNationalCode(match.nationalCode);
                       if (!guestJob && match.job) setGuestJob(match.job);
                     }
                   }
@@ -1001,21 +988,6 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
               />
             </div>
 
-            {/* National Code (کد ملی) */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
-                <CreditCard className="w-3.5 h-3.5 text-amber-800" />
-                کد ملی {customerTitle} (اختیاری):
-              </label>
-              <input
-                type="text"
-                value={guestNationalCode}
-                onChange={(e) => setGuestNationalCode(e.target.value)}
-                placeholder="0012345678"
-                maxLength={10}
-                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-mono focus:ring-2 focus:ring-amber-700 outline-hidden bg-white text-left dir-ltr"
-              />
-            </div>
 
             {/* Job / Position with Autocomplete */}
             <div className="relative">
@@ -1079,9 +1051,9 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
               </button>
             </div>
 
-            <div className="overflow-x-auto border border-slate-200 rounded-2xl min-h-[380px] pb-32">
-              <table className="w-full text-right text-xs">
-                <thead className="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
+            <div className="md:overflow-x-auto border border-slate-200 rounded-2xl md:min-h-[380px] md:pb-32">
+              <table className="block md:table w-full text-right text-xs">
+                <thead className="hidden md:table-header-group bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
                   <tr>
                     <th className="p-2.5 text-center w-10">#</th>
                     <th className="p-2.5 min-w-[280px]">شرح کالا یا خدمت (با جستجوی خودکار)</th>
@@ -1094,7 +1066,7 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
                     <th className="p-2.5 text-center w-12">حذف</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="block md:table-row-group divide-y divide-slate-100">
                   {items.map((row, idx) => {
                     const rowLineTotal = (Math.max(0, Number(row.quantity) || 0)) * (Math.max(0, Number(row.basePrice) || 0));
                     const filteredItemSuggestions = row.itemName.trim()
@@ -1106,13 +1078,14 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
                     return (
                       <tr
                         key={row.id || idx}
-                        className={`transition-colors ${
+                        className={`grid grid-cols-2 gap-x-2 gap-y-1 p-3 md:table-row md:p-0 transition-colors ${
                           row.isNewlyAddedToCatalog
                             ? 'bg-amber-100/70 hover:bg-amber-100 border-y-2 border-amber-400'
                             : 'hover:bg-amber-50/30'
                         }`}
                       >
-                        <td className="p-2 text-center font-mono font-bold text-slate-400">
+                        <td className="order-1 block md:table-cell p-2 text-right md:text-center font-mono font-bold text-slate-400">
+                          <span className="md:hidden font-sans font-bold text-slate-600 ml-1">ردیف</span>
                           {row.isNewlyAddedToCatalog ? (
                             <span className="inline-block w-2 h-2 rounded-full bg-amber-500 animate-pulse" title="کالای تازه افزوده شده به کاتالوگ" />
                           ) : (
@@ -1121,7 +1094,8 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
                         </td>
                         
                         {/* Item Name with Autocomplete */}
-                        <td className="p-2 relative min-w-[280px]">
+                        <td className="order-3 col-span-2 block md:table-cell p-2 relative md:min-w-[280px]">
+                          <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">شرح کالا یا خدمت</span>
                           <div className="flex flex-col gap-1">
                             <div className="relative">
                               <input
@@ -1236,7 +1210,8 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
                         </td>
 
                         {/* Unit */}
-                        <td className="p-2">
+                        <td className="order-4 block md:table-cell p-2">
+                          <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">واحد</span>
                           <select
                             value={row.unit}
                             onChange={(e) => handleItemChange(idx, 'unit', e.target.value)}
@@ -1254,7 +1229,8 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
                         </td>
 
                         {/* Quantity */}
-                        <td className="p-2">
+                        <td className="order-5 block md:table-cell p-2">
+                          <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">تعداد</span>
                           <input
                             type="number"
                             min="0.1"
@@ -1267,7 +1243,8 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
                         </td>
 
                         {/* Base Price */}
-                        <td className="p-2">
+                        <td className="order-6 col-span-2 block md:table-cell p-2">
+                          <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">قیمت واحد (تومان)</span>
                           <input
                             type="number"
                             min="0"
@@ -1282,12 +1259,14 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
                         </td>
 
                         {/* Line Total Price (Read-only) */}
-                        <td className="p-2 font-mono font-bold text-slate-700 text-xs">
+                        <td className="order-8 block md:table-cell p-2 font-mono font-bold text-slate-700 text-xs">
+                          <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">مبلغ کل (تومان)</span>
                           {formatPersianPrice(row.totalPrice)}
                         </td>
 
                         {/* Flexible Discount (Percent & Fixed Amount with validation) */}
-                        <td className="p-2">
+                        <td className="order-7 col-span-2 block md:table-cell p-2">
+                          <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">تخفیف (درصد / مبلغ)</span>
                           <div className="flex items-center gap-1.5">
                             {/* Discount Percent */}
                             <div className="relative w-16">
@@ -1331,12 +1310,13 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
                         </td>
 
                         {/* Final Line Payable Amount */}
-                        <td className="p-2 font-mono font-bold text-amber-950 text-xs">
+                        <td className="order-9 block md:table-cell p-2 font-mono font-bold text-amber-950 text-xs">
+                          <span className="md:hidden block text-[10px] font-bold text-slate-500 mb-1">مبلغ نهایی ردیف</span>
                           {formatPersianPrice(row.payableAmount)}
                         </td>
 
                         {/* Remove Button */}
-                        <td className="p-2 text-center">
+                        <td className="order-2 block md:table-cell p-2 text-left md:text-center">
                           <button
                             type="button"
                             onClick={() => handleRemoveRow(idx)}
