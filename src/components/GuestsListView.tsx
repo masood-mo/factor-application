@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Guest, SalesInvoice, WalletTransaction } from '../types';
 import { isInvoiceSettled, remainingOf } from '../utils/payments';
+import { PersianDatePicker } from './PersianDatePicker';
 import { isProformaInvoice } from '../utils/guestSync';
 import {
   formatPersianPrice,
@@ -168,6 +169,7 @@ export function GuestsListView({
       name: '',
       phone: '',
       job: '',
+      firstArrivalDate: '',
       city: '',
       description: '',
       walletBalance: 0,
@@ -939,6 +941,14 @@ export function GuestsListView({
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">تاریخ اولین ورود</label>
+                <PersianDatePicker
+                  value={editingGuestData.firstArrivalDate || ''}
+                  onChange={(d) => setEditingGuestData({ ...editingGuestData, firstArrivalDate: d })}
+                  placeholder="اختیاری؛ اگر خالی باشد تاریخ اولین فاکتور نمایش داده می‌شود"
+                />
+              </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">توصیف متنی، سلیقه و نیازمندی‌ها</label>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { buildWageCategoryBudget, wagePercentageOf } from '../utils/wageBudget';
 import {
   Calculator,
   PieChart,
@@ -23,6 +24,7 @@ import {
   SalesInvoiceItem,
   PurchaseInvoiceItem,
   WagePayment,
+  WageCategory,
   Category,
   Item,
   LodgeSettings,
@@ -222,6 +224,7 @@ interface BudgetAndInvestorViewProps {
   salesInvoices: SalesInvoice[];
   purchaseInvoices: PurchaseInvoice[];
   wagePayments: WagePayment[];
+  wageCategories?: WageCategory[];
   categories: Category[];
   purchaseCategories?: Category[];
   purchaseItems?: Item[];
@@ -236,6 +239,7 @@ export function BudgetAndInvestorView({
   salesInvoices,
   purchaseInvoices,
   wagePayments,
+  wageCategories = [],
   categories,
   purchaseCategories = [],
   purchaseItems = [],
@@ -397,7 +401,8 @@ export function BudgetAndInvestorView({
   const wageConfig = configRows.find(
     (r) => r.isWageRow || r.name.includes('حقوق') || r.name.includes('دستمزد')
   );
-  const wagePercentage = wageConfig ? Number(wageConfig.percentage) : 20;
+  // With wage categories defined, the wage row is the sum of their percentages; otherwise the single settings value
+  const wagePercentage = wagePercentageOf(wageCategories, wageConfig ? Number(wageConfig.percentage) : 20);
   const wageAllocated = (totalBudgetEligibleIncome * wagePercentage) / 100;
   const wageRowCalculated = {
     id: 'b-wages',
@@ -410,6 +415,13 @@ export function BudgetAndInvestorView({
     variance: wageAllocated - totalInScopeWages,
     usagePercent: wageAllocated > 0 ? (totalInScopeWages / wageAllocated) * 100 : 0
   };
+
+  // 1b. Wage categories (shown as indented sub-rows of the wage row; NOT added to the totals again)
+  const wageCategoryBudget = buildWageCategoryBudget(
+    wageCategories,
+    includeWagesInExpenses ? inRangeWages : [],
+    totalBudgetEligibleIncome
+  );
 
   // 2. Purchase Category rows (Allocated ceiling based on selected budget income)
   const purchaseCategoryRowsCalculated = effectivePurchaseCategories.map((cat) => {
@@ -810,7 +822,8 @@ export function BudgetAndInvestorView({
               {budgetRowsWithCalculations.map((row) => {
                 const isUnderBudget = row.variance >= 0;
                 return (
-                  <tr key={row.id} className="hover:bg-slate-50 transition-colors">
+                  <React.Fragment key={row.id}>
+                  <tr className="hover:bg-slate-50 transition-colors">
                     <td className="py-3 px-4 font-bold text-slate-900">
                       <div className="flex items-center gap-2">
                         <span>{row.name}</span>
@@ -867,6 +880,44 @@ export function BudgetAndInvestorView({
                       </div>
                     </td>
                   </tr>
+
+                  {row.id === 'b-wages' && wageCategoryBudget.rows.map((sub) => (
+                    <tr key={`wsub-${sub.id}`} className="bg-blue-50/30 hover:bg-blue-50/60 transition-colors">
+                      <td className="py-2.5 px-4 pr-8 text-slate-700 font-semibold">
+                        <span className="text-slate-400 ml-1">↳</span>
+                        {sub.name}
+                      </td>
+                      <td className="py-2.5 px-4 font-mono font-bold text-amber-900">{sub.percentage}٪</td>
+                      <td className="py-2.5 px-4 font-mono text-slate-700">{formatPersianPrice(sub.allocatedBudget)} تومان</td>
+                      <td className="py-2.5 px-4 font-mono text-slate-700">{formatPersianPrice(sub.actualSpent)} تومان</td>
+                      <td className="py-2.5 px-4">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-mono ${
+                          sub.variance >= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                        }`}>
+                          {sub.variance >= 0 ? '+' : ''}{formatPersianPrice(sub.variance)} تومان
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 font-mono font-bold text-slate-600 text-[11px]">
+                        {Math.round(sub.usagePercent)}٪
+                      </td>
+                    </tr>
+                  ))}
+                  {row.id === 'b-wages' && wageCategoryBudget.uncategorizedSpent > 0 && wageCategories.length > 0 && (
+                    <tr className="bg-slate-50/60">
+                      <td className="py-2.5 px-4 pr-8 text-slate-500 font-semibold">
+                        <span className="text-slate-400 ml-1">↳</span>
+                        پرداخت‌های بدون دسته‌بندی
+                      </td>
+                      <td className="py-2.5 px-4 text-slate-400">—</td>
+                      <td className="py-2.5 px-4 text-slate-400">—</td>
+                      <td className="py-2.5 px-4 font-mono text-slate-700">
+                        {formatPersianPrice(wageCategoryBudget.uncategorizedSpent)} تومان
+                      </td>
+                      <td className="py-2.5 px-4 text-slate-400">—</td>
+                      <td className="py-2.5 px-4 text-slate-400">—</td>
+                    </tr>
+                  )}
+                  </React.Fragment>
                 );
               })}
             </tbody>

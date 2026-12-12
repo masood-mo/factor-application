@@ -118,6 +118,7 @@ export interface Guest {
   name: string;
   phone: string;
   job?: string;
+  firstArrivalDate?: string; // تاریخ اولین ورود (YYYY/MM/DD); when empty the first invoice date is used
   city?: string;
   description?: string; // notes / dietary / preferences
   walletBalance: number;
@@ -140,8 +141,24 @@ export interface WalletTransaction {
   createdAt: string;
 }
 
+/**
+ * Wage category (e.g. "حقوق نیروی پذیرش" 20%). Every category belongs to the "حقوق و دستمزد" budget row:
+ * its percentage is the share of the budget-eligible income that is reserved for it, and the wage row
+ * percentage is simply the sum of all wage categories.
+ */
+export interface WageCategory {
+  id: string;
+  name: string;
+  percentage: number; // e.g. 20 for 20%
+  description?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface WagePayment {
   id: string;
+  categoryId?: string; // WageCategory.id
+  categoryName?: string; // snapshot of the category name at payment time
   employeeName: string;
   role: string;
   phone?: string;
@@ -263,6 +280,7 @@ export type ActiveTab =
   | 'items_catalog' 
   | 'purchase_items_catalog'
   | 'guests_list'
+  | 'guest_profiles'
   | 'cheques_list'
   | 'wages_list'
   | 'investor_payouts'

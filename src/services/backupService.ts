@@ -8,6 +8,7 @@ import {
   WalletTransaction,
   Cheque,
   WagePayment,
+  WageCategory,
   Investor,
   InvestorPayout,
   Vendor,
@@ -35,6 +36,8 @@ import {
   saveCheque,
   fetchWagePayments,
   saveWagePayment,
+  fetchWageCategories,
+  saveWageCategory,
   fetchInvestors,
   saveInvestor,
   fetchInvestorPayouts,
@@ -76,6 +79,7 @@ export interface FullBackupData {
     walletTransactions: WalletTransaction[];
     cheques: Cheque[];
     wagePayments: WagePayment[];
+    wageCategories?: WageCategory[]; // optional: backups made before wage categories existed do not have it
     investors: Investor[];
     investorPayouts: InvestorPayout[];
     vendors: Vendor[];
@@ -120,6 +124,7 @@ export async function createFullDatabaseBackup(): Promise<FullBackupData> {
     investors,
     investorPayouts,
     vendors,
+    wageCategories,
   ] = await Promise.all([
     fetchSettings(),
     fetchCategories(),
@@ -135,6 +140,7 @@ export async function createFullDatabaseBackup(): Promise<FullBackupData> {
     fetchInvestors(),
     fetchInvestorPayouts(),
     fetchVendors(),
+    fetchWageCategories(),
   ]);
 
   const jalaliDate = getCurrentJalaliDate().replace(/\//g, '-');
@@ -172,6 +178,7 @@ export async function createFullDatabaseBackup(): Promise<FullBackupData> {
       walletTransactions,
       cheques,
       wagePayments,
+      wageCategories,
       investors,
       investorPayouts,
       vendors,
@@ -262,6 +269,7 @@ export async function parseBackupFile(file: File): Promise<FullBackupData> {
             walletTransactions: Array.isArray(payloadData.walletTransactions) ? payloadData.walletTransactions : [],
             cheques: Array.isArray(payloadData.cheques) ? payloadData.cheques : [],
             wagePayments: Array.isArray(payloadData.wagePayments) ? payloadData.wagePayments : [],
+            wageCategories: Array.isArray(payloadData.wageCategories) ? payloadData.wageCategories : [],
             investors: Array.isArray(payloadData.investors) ? payloadData.investors : [],
             investorPayouts: Array.isArray(payloadData.investorPayouts) ? payloadData.investorPayouts : [],
             vendors: Array.isArray(payloadData.vendors) ? payloadData.vendors : [],
@@ -329,7 +337,12 @@ export async function restoreDatabase(backup: FullBackupData): Promise<RestoreRe
     await saveInvestorPayout(payout);
   }
 
-  // 10. Wage Payments
+  // 10. Wage categories first, then the payments that reference them
+  for (const wc of d.wageCategories || []) {
+    await saveWageCategory(wc);
+  }
+
+  // 10b. Wage Payments
   for (const wage of d.wagePayments) {
     await saveWagePayment(wage);
   }

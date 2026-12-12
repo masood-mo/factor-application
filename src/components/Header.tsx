@@ -23,7 +23,8 @@ import {
   TrendingUp,
   FolderOpen,
   Award,
-  Database
+  Database,
+  CircleUser
 } from 'lucide-react';
 import { getChequeAlarmStatus, formatPersianDate, getCurrentJalaliDate } from '../utils/persianDate';
 
@@ -98,7 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
   const menuCategories = [
     {
       id: 'sales_group',
-      title: 'فروش و مهمانان',
+      title: 'فروش',
       shortTitle: 'فروش',
       icon: ShoppingBag,
       subItems: [
@@ -114,11 +115,26 @@ export const Header: React.FC<HeaderProps> = ({
           label: 'لیست فاکتورهای فروش',
           desc: 'مشاهده، چاپ، تسویه و پیش‌فاکتورها',
           icon: FileText
+        }
+      ]
+    },
+    {
+      id: 'guests_group',
+      title: `${customerTitle}‌ها`,
+      shortTitle: `${customerTitle}‌ها`,
+      icon: Users,
+      subItems: [
+        {
+          id: 'guest_profiles' as ActiveTab,
+          label: `پروفایل ${customerTitle}‌ها`,
+          desc: 'خلاصه‌ی وضعیت، فاکتورها، اقامت و خوراک هر نفر',
+          icon: CircleUser,
+          highlight: true
         },
         {
           id: 'guests_list' as ActiveTab,
           label: `${customerTitle}‌ها و کیف پول`,
-          desc: 'مانده حساب، شارژ و سوابق رفت‌وآمد',
+          desc: 'مانده حساب، شارژ و مدیریت اطلاعات',
           icon: Users
         }
       ]
@@ -514,7 +530,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => handleSelectTab('sales_invoices_list')}
             className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all cursor-pointer ${
-              activeTab === 'sales_invoices_list' || activeTab === 'guests_list'
+              activeTab === 'sales_invoices_list'
                 ? 'text-amber-800 font-black'
                 : 'text-slate-500 hover:text-slate-800'
             }`}
@@ -571,7 +587,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all cursor-pointer ${
-              mobileMenuOpen || activeTab === 'items_catalog' || activeTab === 'reports' || activeTab === 'settings'
+              mobileMenuOpen || activeTab === 'guest_profiles' || activeTab === 'guests_list' || activeTab === 'items_catalog' || activeTab === 'reports' || activeTab === 'settings'
                 ? 'text-amber-800 font-black'
                 : 'text-slate-500 hover:text-slate-800'
             }`}

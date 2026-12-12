@@ -21,6 +21,7 @@ import {
   WalletTransaction,
   Cheque,
   WagePayment,
+  WageCategory,
   BudgetRowConfig,
   Investor,
   InvestorPayout,
@@ -235,6 +236,11 @@ function sanitizeForFirestore<T>(data: T): T {
   return JSON.parse(JSON.stringify(data, (_, value) => {
     return value === undefined ? null : value;
   }));
+}
+
+/** Unique id: two records created within the same millisecond must never share an id. */
+function newId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 // Result of the most recent Firestore call, shown in the UI so it is obvious when a device is only
@@ -882,6 +888,7 @@ export async function saveGuest(guest: Partial<Guest>, options: SaveGuestOptions
     name: guest.name || 'مهمان جدید',
     phone: guest.phone || '',
     job: guest.job || '',
+    firstArrivalDate: guest.firstArrivalDate || '',
     city: guest.city || '',
     description: guest.description || '',
     walletBalance: Number(guest.walletBalance) || 0,
@@ -1105,10 +1112,16 @@ export async function fetchWagePayments(): Promise<WagePayment[]> {
 }
 
 export async function saveWagePayment(wage: Partial<WagePayment>): Promise<WagePayment> {
-  const id = wage.id || `wage-${Date.now()}`;
+  const id = wage.id || newId('wage');
   unmarkDeleted('wage_payments', id);
+  // keep the category name snapshot in sync with the chosen category
+  const wageCat = wage.categoryId
+    ? getLocalCache<WageCategory[]>('wage_categories', DEFAULT_WAGE_CATEGORIES).find((c) => c.id === wage.categoryId)
+    : undefined;
   const wageObj: WagePayment = {
     id,
+    categoryId: wage.categoryId || '',
+    categoryName: wageCat ? wageCat.name : wage.categoryName || '',
     employeeName: wage.employeeName || '',
     role: wage.role || 'پرسنل اقامتگاه',
     phone: wage.phone || '',
@@ -1144,6 +1157,60 @@ export async function deleteWagePayment(id: string): Promise<void> {
   syncToD1('wages', { id }, 'delete');
   await safeFirestoreOp(async () => {
     await deleteDoc(doc(db, 'wage_payments', id));
+  });
+}
+
+// --- Wage categories (every category sits under the "حقوق و دستمزد" budget row) ---
+export const DEFAULT_WAGE_CATEGORIES: WageCategory[] = [];
+
+export async function fetchWageCategories(): Promise<WageCategory[]> {
+  const cached = getLocalCache<WageCategory[]>('wage_categories', DEFAULT_WAGE_CATEGORIES);
+  try {
+    const q = query(collection(db, 'wage_categories'));
+    const snap = await safeFirestoreOp(() => getDocs(q));
+    const remoteList: WageCategory[] = [];
+    if (snap && !snap.empty) {
+      snap.forEach((d) => remoteList.push({ id: d.id, ...d.data() } as WageCategory));
+    }
+    const isAuth = snap !== null;
+    const merged = mergeCollections('wage_categories', cached, remoteList, isAuth);
+    merged.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+    setLocalCache('wage_categories', merged);
+    return merged;
+  } catch {
+    return cached;
+  }
+}
+
+export async function saveWageCategory(category: Partial<WageCategory>): Promise<WageCategory> {
+  const id = category.id || newId('wcat');
+  unmarkDeleted('wage_categories', id);
+  const pct = Number(category.percentage);
+  const catObj: WageCategory = {
+    id,
+    name: (category.name || '').trim() || 'دسته‌بندی جدید',
+    percentage: Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0,
+    description: category.description || '',
+    createdAt: category.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+  const list = getLocalCache<WageCategory[]>('wage_categories', DEFAULT_WAGE_CATEGORIES);
+  const idx = list.findIndex((c) => c.id === id);
+  if (idx >= 0) list[idx] = catObj;
+  else list.push(catObj);
+  setLocalCache('wage_categories', list);
+  await safeFirestoreOp(async () => {
+    await setDoc(doc(db, 'wage_categories', id), sanitizeForFirestore(catObj), { merge: true });
+  });
+  return catObj;
+}
+
+export async function deleteWageCategory(id: string): Promise<void> {
+  markAsDeleted('wage_categories', id);
+  const list = getLocalCache<WageCategory[]>('wage_categories', DEFAULT_WAGE_CATEGORIES).filter((c) => c.id !== id);
+  setLocalCache('wage_categories', list);
+  await safeFirestoreOp(async () => {
+    await deleteDoc(doc(db, 'wage_categories', id));
   });
 }
 

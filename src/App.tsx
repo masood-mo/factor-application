@@ -10,6 +10,7 @@ import {
   WalletTransaction,
   Cheque,
   WagePayment,
+  WageCategory,
   Investor,
   InvestorPayout,
   Vendor,
@@ -48,6 +49,9 @@ import {
   deleteCheque,
   updateChequeStatus,
   fetchWagePayments,
+  fetchWageCategories,
+  saveWageCategory,
+  deleteWageCategory,
   saveWagePayment,
   deleteWagePayment,
   fetchInvestors,
@@ -70,6 +74,7 @@ import { PurchaseInvoiceFormView } from './components/PurchaseInvoiceFormView';
 import { SalesInvoicesListView } from './components/SalesInvoicesListView';
 import { PurchaseInvoicesListView } from './components/PurchaseInvoicesListView';
 import { GuestsListView } from './components/GuestsListView';
+import { GuestProfilesView } from './components/GuestProfilesView';
 import { resolveInvoicesWithGuests } from './utils/guestSync';
 import { ChequesListView } from './components/ChequesListView';
 import { WagesListView } from './components/WagesListView';
@@ -98,6 +103,7 @@ export default function App() {
   const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>([]);
   const [cheques, setCheques] = useState<Cheque[]>([]);
   const [wagePayments, setWagePayments] = useState<WagePayment[]>([]);
+  const [wageCategories, setWageCategories] = useState<WageCategory[]>([]);
   const [investors, setInvestors] = useState<Investor[]>([]);
   const [investorPayouts, setInvestorPayouts] = useState<InvestorPayout[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
@@ -126,7 +132,7 @@ export default function App() {
   // Universal Data Loader / Refresher
   const refreshAllData = async () => {
     try {
-      const [st, cats, pcats, its, pits, sales, purchases, gst, wtxs, chq, wgs, invs, payouts, vnds] = await Promise.all([
+      const [st, cats, pcats, its, pits, sales, purchases, gst, wtxs, chq, wgs, invs, payouts, vnds, wcats] = await Promise.all([
         fetchSettings(),
         fetchCategories(),
         fetchPurchaseCategories(),
@@ -141,6 +147,7 @@ export default function App() {
         fetchInvestors(),
         fetchInvestorPayouts(),
         fetchVendors(),
+        fetchWageCategories(),
       ]);
 
       setSettings(st);
@@ -157,6 +164,7 @@ export default function App() {
       setInvestors(invs);
       setInvestorPayouts(payouts);
       setVendors(vnds);
+      setWageCategories(wcats);
     } catch (err) {
       console.error('Error refreshing app data:', err);
     } finally {
@@ -460,6 +468,34 @@ export default function App() {
     setCheques(updated);
   };
 
+  // Opens a new FINAL invoice pre-filled with the guest
+  const issueInvoiceForGuest = (guest: Guest) => {
+    setEditingSalesInvoice({
+      id: '',
+      serialNumber: '',
+      date: getCurrentJalaliDate(),
+      guestId: guest.id,
+      guestName: guest.name,
+      guestPhone: guest.phone || '',
+      guestJob: guest.job || '',
+      notes: '',
+      items: [],
+      totalItemsAmount: 0,
+      totalDiscountAmount: 0,
+      totalTaxAmount: 0,
+      totalPayable: 0,
+      totalPayableInWords: '',
+      payments: [],
+      totalPaidAmount: 0,
+      remainingBalance: 0,
+      paid: false,
+      status: 'FINAL',
+      invoiceKind: 'FINAL',
+      createdAt: new Date().toISOString(),
+    });
+    setActiveTab('new_sales_invoice');
+  };
+
   // Handlers for Wages / Payroll
   const handleSaveWagePayment = async (wage: Partial<WagePayment>): Promise<WagePayment> => {
     const saved = await saveWagePayment(wage);
@@ -475,6 +511,20 @@ export default function App() {
     const updated = await fetchWagePayments();
     if (updated) setWagePayments(updated);
     return saved;
+  };
+
+  const handleSaveWageCategory = async (cat: Partial<WageCategory>): Promise<WageCategory> => {
+    const saved = await saveWageCategory(cat);
+    const updated = await fetchWageCategories();
+    setWageCategories([...updated]);
+    return saved;
+  };
+
+  const handleDeleteWageCategory = async (id: string) => {
+    setWageCategories((prev) => prev.filter((c) => c.id !== id));
+    await deleteWageCategory(id);
+    const updated = await fetchWageCategories();
+    setWageCategories([...updated]);
   };
 
   const handleDeleteWagePayment = async (id: string) => {
@@ -714,32 +764,25 @@ export default function App() {
             onDeleteGuest={handleDeleteGuest}
             onRecordWalletTransaction={handleRecordWalletTransaction}
             onViewInvoice={(inv) => setPrintingSalesInvoice(inv)}
-            onIssueInvoiceForGuest={(guest) => {
-              setEditingSalesInvoice({
-                id: '',
-                serialNumber: '',
-                date: getCurrentJalaliDate(),
-                guestId: guest.id,
-                guestName: guest.name,
-                guestPhone: guest.phone || '',
-                guestJob: guest.job || '',
-                notes: '',
-                items: [],
-                totalItemsAmount: 0,
-                totalDiscountAmount: 0,
-                totalTaxAmount: 0,
-                totalPayable: 0,
-                totalPayableInWords: '',
-                payments: [],
-                totalPaidAmount: 0,
-                remainingBalance: 0,
-                paid: false,
-                status: 'FINAL',
-                invoiceKind: 'FINAL',
-                createdAt: new Date().toISOString(),
-              });
+            onIssueInvoiceForGuest={issueInvoiceForGuest}
+          />
+        )}
+
+        {/* Guest profiles: full picture of every guest */}
+        {activeTab === 'guest_profiles' && (
+          <GuestProfilesView
+            guests={guests}
+            salesInvoices={resolvedSalesInvoices}
+            categories={categories}
+            items={items}
+            customerTitle={settings.customerTitle || 'مهمان'}
+            onSaveGuest={handleSaveGuest}
+            onOpenInvoice={(inv) => {
+              setEditingSalesInvoice(inv);
               setActiveTab('new_sales_invoice');
             }}
+            onPrintInvoice={(inv) => setPrintingSalesInvoice(inv)}
+            onIssueInvoiceForGuest={issueInvoiceForGuest}
           />
         )}
 
@@ -758,8 +801,11 @@ export default function App() {
         {activeTab === 'wages_list' && (
           <WagesListView
             wagePayments={wagePayments}
+            wageCategories={wageCategories}
             onSaveWagePayment={handleSaveWagePayment}
             onDeleteWagePayment={handleDeleteWagePayment}
+            onSaveWageCategory={handleSaveWageCategory}
+            onDeleteWageCategory={handleDeleteWageCategory}
           />
         )}
 
@@ -788,6 +834,7 @@ export default function App() {
             salesInvoices={resolvedSalesInvoices}
             purchaseInvoices={purchaseInvoices}
             wagePayments={wagePayments}
+            wageCategories={wageCategories}
             categories={categories}
             items={items}
             purchaseCategories={purchaseCategories}
@@ -846,6 +893,7 @@ export default function App() {
           <SettingsView
             settings={settings}
             purchaseCategories={purchaseCategories}
+            wageCategories={wageCategories}
             onSaveSettings={handleSaveSettings}
             onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
           />

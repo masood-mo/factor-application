@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { LodgeSettings, BudgetRowConfig, Category } from '../types';
+import { LodgeSettings, BudgetRowConfig, Category, WageCategory } from '../types';
+import { wagePercentageOf } from '../utils/wageBudget';
 import { DEFAULT_PURCHASE_CATEGORIES } from '../services/dbService';
 import {
   Building2,
@@ -30,6 +31,7 @@ import { downloadDatabaseBackup } from '../services/backupService';
 interface SettingsViewProps {
   settings: LodgeSettings;
   purchaseCategories?: Category[];
+  wageCategories?: WageCategory[];
   onSaveSettings: (settings: LodgeSettings) => Promise<void>;
   onOpenBackupRestore?: () => void;
 }
@@ -37,6 +39,7 @@ interface SettingsViewProps {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   purchaseCategories,
+  wageCategories = [],
   onSaveSettings,
   onOpenBackupRestore
 }) => {
@@ -182,8 +185,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     });
   };
 
+  // With wage categories, the wage row is the sum of their percentages (edited in the wages screen)
+  const hasWageCategories = wageCategories.length > 0;
+  const wageCategoriesPercent = wagePercentageOf(wageCategories, 0);
+  const isWageBudgetRow = (r: BudgetRowConfig) =>
+    !!(r.isWageRow || r.name.includes('حقوق') || r.name.includes('دستمزد'));
+
   const totalBudgetPercent = (formData.budgetRows || []).reduce(
-    (sum, r) => sum + (Number(r.percentage) || 0),
+    (sum, r) =>
+      sum + (hasWageCategories && isWageBudgetRow(r) ? wageCategoriesPercent : Number(r.percentage) || 0),
     0
   );
 
@@ -669,6 +679,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   </div>
 
+                  {isWage && hasWageCategories ? (
+                    <div className="flex flex-col items-end gap-0.5 shrink-0">
+                      <span className="font-mono font-black text-sm text-blue-900">{wageCategoriesPercent}٪</span>
+                      <span className="text-[10px] text-slate-500 text-left leading-tight">
+                        مجموع دسته‌های حقوق
+                        <br />
+                        (در «دستمزد و حقوق» تنظیم می‌شود)
+                      </span>
+                    </div>
+                  ) : (
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-[11px] text-slate-500 font-semibold">درصد مصوب:</span>
                     <input
@@ -682,6 +702,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                     <span className="font-bold text-slate-700 text-xs">٪</span>
                   </div>
+                  )}
                 </div>
               );
             })}
