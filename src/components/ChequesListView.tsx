@@ -103,54 +103,39 @@ export function ChequesListView({
     <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
       
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-black text-amber-950 flex items-center gap-2">
-            <CreditCard className="w-6 h-6 text-amber-800" />
-            مدیریت چک‌ها و سامانه اعلام سررسید
-          </h2>
-          <p className="text-xs text-amber-900/70 mt-1">
-            پیگیری چک‌های دریافتی از مشتریان، چک‌های صادره به تامین‌کنندگان و آلارم سررسید ({alarmDays} روز قبل)
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+          <CreditCard className="w-5 h-5 text-amber-800" />
+          مدیریت چک‌ها
+        </h2>
 
         <div className="flex items-center gap-2">
           <button
             onClick={() => handleOpenNewCheque('RECEIVABLE')}
-            className="flex items-center gap-2 bg-amber-800 hover:bg-amber-900 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+            className="flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4 text-amber-300" />
-            <span>ثبت چک دریافتی (مشتری)</span>
+            <span>چک دریافتی</span>
           </button>
           <button
             onClick={() => handleOpenNewCheque('PAYABLE')}
-            className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+            className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4 text-amber-400" />
-            <span>ثبت چک پرداختی (فروشنده)</span>
+            <span>چک پرداختی</span>
           </button>
         </div>
       </div>
 
       {/* Alarm Banner if Any Cheques Due */}
       {alarmCheques.length > 0 && (
-        <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4.5 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 animate-bounce">
-              <BellRing className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-rose-950">
-                هشدار: تعداد {alarmCheques.length} فقره چک در آستانه سررسید یا گذشته از موعد است!
-              </p>
-              <p className="text-xs text-rose-700 mt-0.5">
-                بر اساس تنظیمات سیستم، چک‌هایی که طی {alarmDays} روز آینده موعد آنهاست در زیر هایلایت شده‌اند.
-              </p>
-            </div>
+        <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <BellRing className="w-4 h-4 text-rose-600 shrink-0" />
+            <p className="text-xs font-bold text-rose-900">
+              {alarmCheques.length} فقره چک در آستانه سررسید یا سررسید گذشته (هشدار {alarmDays} روز قبل)
+            </p>
           </div>
-          <span className="text-xs font-bold text-rose-800 bg-rose-100 px-3 py-1.5 rounded-xl">
-            نیاز به پیگیری بانکی
-          </span>
         </div>
       )}
 

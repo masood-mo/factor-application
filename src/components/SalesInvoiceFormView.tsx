@@ -12,6 +12,7 @@ import { getCurrentJalaliDate, generateNextInvoiceSerialNumber, normalizePersian
 import { PersianDatePicker } from './PersianDatePicker';
 import { numberToWordsPersian, formatPersianPrice } from '../utils/numberToWords';
 import { VoiceInvoiceModal } from './VoiceInvoiceModal';
+import { findCatalogItem, resolveCatalogCategoryForSalesItem } from '../utils/categorySync';
 import {
   FileText,
   Plus,
@@ -612,40 +613,41 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
 
     setSaving(true);
     try {
-      // Process items: auto-register newly typed items into catalog (Requirement 2)
+      // Process items: sync catalog category & auto-register newly typed items
       const processedItems = [...filledItems];
       for (let i = 0; i < processedItems.length; i++) {
         const row = processedItems[i];
-        if (!row.itemId && row.itemName.trim()) {
-          const trimmed = row.itemName.trim();
-          const existing = existingItems.find(
-            (ex) => normalizePersianText(ex.name) === normalizePersianText(trimmed)
+        const existing = findCatalogItem(row.itemId, row.itemName, existingItems);
+        if (existing) {
+          const liveCat = resolveCatalogCategoryForSalesItem(
+            { ...row, itemId: existing.id, categoryId: existing.categoryId, categoryName: existing.categoryName },
+            categories,
+            existingItems
           );
-          if (existing) {
-            row.itemId = existing.id;
-            row.categoryId = existing.categoryId;
-            row.categoryName = existing.categoryName;
-          } else {
-            const catId = row.categoryId || (categories.length > 0 ? categories[0].id : '');
-            const catName = row.categoryName || (categories.find((c) => c.id === catId)?.name) || 'سایر خدمات و کالاها';
-            if (onAutoCreateItem) {
-              try {
-                const created = await onAutoCreateItem({
-                  name: trimmed,
-                  categoryId: catId,
-                  categoryName: catName,
-                  unit: row.unit || 'عدد',
-                  basePrice: Number(row.basePrice) || 0,
-                  type: 'SALES',
-                });
-                if (created?.id) {
-                  row.itemId = created.id;
-                  row.categoryId = catId;
-                  row.categoryName = catName;
-                }
-              } catch (err) {
-                console.warn('Could not auto create sales item:', err);
+          row.itemId = existing.id;
+          row.categoryId = liveCat?.id || existing.categoryId;
+          row.categoryName = liveCat?.name || existing.categoryName;
+        } else if (!row.itemId && row.itemName.trim()) {
+          const trimmed = row.itemName.trim();
+          const catId = row.categoryId || (categories.length > 0 ? categories[0].id : '');
+          const catName = row.categoryName || (categories.find((c) => c.id === catId)?.name) || 'سایر خدمات و کالاها';
+          if (onAutoCreateItem) {
+            try {
+              const created = await onAutoCreateItem({
+                name: trimmed,
+                categoryId: catId,
+                categoryName: catName,
+                unit: row.unit || 'عدد',
+                basePrice: Number(row.basePrice) || 0,
+                type: 'SALES',
+              });
+              if (created?.id) {
+                row.itemId = created.id;
+                row.categoryId = catId;
+                row.categoryName = catName;
               }
+            } catch (err) {
+              console.warn('Could not auto create sales item:', err);
             }
           }
         }
@@ -750,67 +752,59 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
         <div className="bg-white rounded-3xl border border-amber-900/15 shadow-md overflow-hidden">
           
           {/* Top Header Bar */}
-          <div className="bg-slate-900 text-white p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-amber-800 flex items-center justify-center text-amber-200 shadow-inner">
-                <FileText className="w-6 h-6" />
+              <div className="w-10 h-10 rounded-xl bg-amber-800 flex items-center justify-center text-amber-200 shrink-0">
+                <FileText className="w-5 h-5" />
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-black tracking-tight">
-                    {invoiceToEdit
-                      ? `ویرایش فاکتور (${invoiceToEdit.serialNumber})`
-                      : status === 'PROFORMA'
-                      ? `صدور پیش‌فاکتور جدید ${customerTitle}`
-                      : `صدور فاکتور فروش جدید`}
-                  </h2>
-                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                    status === 'PROFORMA'
-                      ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
-                      : 'bg-emerald-400/20 text-emerald-300 border border-emerald-400/40'
-                  }`}>
-                    {status === 'PROFORMA' ? 'پیش‌فاکتور' : 'فاکتور قطعی'}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  {settings.lodgeName} • درج اقلام با صدای شما، تسویه چندمرحله‌ای و ارسال فوری در واتساپ و تلگرام
-                </p>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="text-base sm:text-lg font-black tracking-tight">
+                  {invoiceToEdit
+                    ? `ویرایش فاکتور ${invoiceToEdit.serialNumber}`
+                    : status === 'PROFORMA'
+                    ? `پیش‌فاکتور جدید`
+                    : `فاکتور فروش جدید`}
+                </h2>
+                <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                  status === 'PROFORMA'
+                    ? 'bg-amber-400/20 text-amber-300 border border-amber-400/30'
+                    : 'bg-emerald-400/20 text-emerald-300 border border-emerald-400/30'
+                }`}>
+                  {status === 'PROFORMA' ? 'پیش‌فاکتور' : 'قطعی'}
+                </span>
               </div>
             </div>
 
             {/* Header Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Voice Recognition Button */}
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setIsVoiceModalOpen(true)}
-                className="flex items-center gap-1.5 bg-gradient-to-r from-amber-700 to-amber-800 hover:from-amber-800 hover:to-amber-900 text-white px-4 py-2 rounded-2xl text-xs font-bold shadow-md transition-all cursor-pointer ring-2 ring-amber-400/30"
-                title="صدور فاکتور با صدای شما"
+                className="flex items-center gap-1.5 bg-amber-700 hover:bg-amber-800 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                title="ثبت صوتی اقلام"
               >
-                <Mic className="w-4 h-4 text-amber-300 animate-pulse" />
-                <span>ثبت صوتی (هوشمند)</span>
+                <Mic className="w-3.5 h-3.5 text-amber-200" />
+                <span>ثبت صوتی</span>
               </button>
 
-              {/* Direct WhatsApp Share Button */}
               <button
                 type="button"
                 onClick={() => handleOpenShare('whatsapp')}
-                className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 rounded-2xl text-xs font-bold shadow-xs transition-all cursor-pointer"
-                title="ارسال فاکتور در واتساپ"
+                className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                title="ارسال در واتساپ"
               >
-                <MessageSquare className="w-4 h-4 text-emerald-300" />
-                <span className="hidden sm:inline">ارسال واتساپ</span>
+                <MessageSquare className="w-3.5 h-3.5 text-emerald-200" />
+                <span className="hidden sm:inline">واتساپ</span>
               </button>
 
-              {/* Direct Telegram Share Button */}
               <button
                 type="button"
                 onClick={() => handleOpenShare('telegram')}
-                className="flex items-center gap-1.5 bg-sky-700 hover:bg-sky-800 text-white px-3.5 py-2 rounded-2xl text-xs font-bold shadow-xs transition-all cursor-pointer"
-                title="ارسال فاکتور در تلگرام"
+                className="flex items-center gap-1.5 bg-sky-700 hover:bg-sky-800 text-white px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                title="ارسال در تلگرام"
               >
-                <Send className="w-4 h-4 text-sky-300" />
-                <span className="hidden sm:inline">ارسال تلگرام</span>
+                <Send className="w-3.5 h-3.5 text-sky-200" />
+                <span className="hidden sm:inline">تلگرام</span>
               </button>
             </div>
           </div>
@@ -1152,28 +1146,22 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
                             </div>
 
                             {(() => {
-                              const catById = row.categoryId ? categories.find((c) => c.id === row.categoryId) : undefined;
-                              const catByName = !catById && row.categoryName
-                                ? categories.find((c) => {
-                                    const cn = normalizePersianText(c.name);
-                                    const rn = normalizePersianText(row.categoryName || '');
-                                    return cn === rn || cn.includes(rn) || rn.includes(cn);
-                                  })
-                                : undefined;
-                              const activeCat = catById || catByName;
-                              const activeCatName = activeCat?.name || row.categoryName || 'فروش';
-                              const activeCatId = activeCat?.id || row.categoryId || '';
+                              const matchedCatalog = findCatalogItem(row.itemId, row.itemName, existingItems);
+                              const activeCat = resolveCatalogCategoryForSalesItem(row, categories, existingItems);
+                              const activeCatName = activeCat?.name || matchedCatalog?.categoryName || row.categoryName || 'فروش';
+                              const activeCatId = activeCat?.id || matchedCatalog?.categoryId || row.categoryId || '';
+                              const isCatalogLinked = Boolean(row.itemId || matchedCatalog);
 
                               return (
                                 <>
-                                  {row.itemId && (
+                                  {isCatalogLinked && (
                                     <span className="inline-flex items-center gap-1 text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded w-fit">
                                       ✓ کاتالوگ: {activeCatName}
                                     </span>
                                   )}
 
                                   {/* If user typed a new item (not in catalog), display Category Selector immediately */}
-                                  {row.itemName.trim() && !row.itemId && categories.length > 0 && (
+                                  {row.itemName.trim() && !isCatalogLinked && categories.length > 0 && (
                                     <div className="mt-1 p-1.5 bg-amber-50/90 border border-amber-200 rounded-lg flex flex-col gap-1">
                                       <span className="text-[10px] font-bold text-amber-900">
                                         انتخاب دسته‌بندی کالا یا خدمات:

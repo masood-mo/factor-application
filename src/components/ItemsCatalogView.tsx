@@ -174,54 +174,41 @@ export const ItemsCatalogView: React.FC<ItemsCatalogViewProps> = ({
   return (
     <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6">
       {/* Catalog Mode Selector Tabs */}
-      {onSwitchCatalogType && (
-        <div className="flex items-center gap-2 mb-5 p-1.5 bg-slate-200/80 rounded-2xl w-fit border border-slate-300">
-          <button
-            type="button"
-            onClick={() => onSwitchCatalogType('SALES')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              !isPurchase
-                ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-300'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-            }`}
-          >
-            <Tag className="w-4 h-4 text-amber-600" />
-            <span>کاتالوگ کالا و خدمات فروش (درآمدها)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onSwitchCatalogType('PURCHASE')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              isPurchase
-                ? 'bg-white text-emerald-950 shadow-xs ring-1 ring-emerald-300'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-            }`}
-          >
-            <Folder className="w-4 h-4 text-emerald-600" />
-            <span>کاتالوگ کالا و خدمات خرید (هزینه‌ها و بودجه)</span>
-          </button>
-        </div>
-      )}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <div className="flex items-center gap-3 flex-wrap">
+          <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+            <Tag className={`w-5 h-5 ${isPurchase ? 'text-emerald-600' : 'text-amber-600'}`} />
+            {isPurchase ? 'کالا و خدمات خرید' : 'کالا و خدمات فروش'}
+          </h2>
 
-      {/* Top Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
-              <Tag className={`w-6 h-6 ${isPurchase ? 'text-emerald-600' : 'text-amber-600'}`} />
-              {isPurchase ? 'کاتالوگ کالا و خدمات خرید (هزینه‌ها)' : 'کاتالوگ کالا و خدمات فروش (درآمدها)'}
-            </h2>
-            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-              isPurchase ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-            }`}>
-              {isPurchase ? 'مربوط به فاکتورهای خرید و ردیف‌های بودجه' : 'مربوط به فاکتورهای فروش و پذیرایی'}
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            {isPurchase
-              ? 'دسته‌بندی هزینه‌ها (مواد غذایی و بهداشتی، قبض و اینترنت، تعمیرات و نگهداری، تبلیغات و محیط زیست) و اقلام مصرفی'
-              : 'دسته‌بندی خدمات اقامتی، رستوران، صنایع دستی و تورها برای صدور فاکتور فروش اقامتگاه'}
-          </p>
+          {onSwitchCatalogType && (
+            <div className="flex items-center gap-1 p-1 bg-slate-200/80 rounded-xl border border-slate-300/80">
+              <button
+                type="button"
+                onClick={() => onSwitchCatalogType('SALES')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  !isPurchase
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Tag className="w-3.5 h-3.5 text-amber-600" />
+                <span>فروش</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSwitchCatalogType('PURCHASE')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  isPurchase
+                    ? 'bg-white text-emerald-950 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Folder className="w-3.5 h-3.5 text-emerald-600" />
+                <span>خرید</span>
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -229,30 +216,29 @@ export const ItemsCatalogView: React.FC<ItemsCatalogViewProps> = ({
             <button
               onClick={handleManualRefresh}
               disabled={isRefreshing}
-              className="flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-3 py-2 rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer disabled:opacity-50"
-              title="به‌روزرسانی لیست"
+              className="flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              title="به‌روزرسانی"
             >
               <RefreshCw className={`w-4 h-4 text-slate-500 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">به‌روزرسانی</span>
             </button>
           )}
 
           <button
             onClick={() => handleOpenCategoryModal()}
-            className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
+            className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
           >
             <FolderPlus className={`w-4 h-4 ${isPurchase ? 'text-emerald-400' : 'text-amber-400'}`} />
-            <span>{isPurchase ? 'ایجاد دسته خرید جدید' : 'ایجاد دسته فروش جدید'}</span>
+            <span>دسته جدید</span>
           </button>
 
           <button
             onClick={() => handleOpenItemModal()}
-            className={`flex items-center gap-1.5 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               isPurchase ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-indigo-600 hover:bg-indigo-700'
             }`}
           >
             <PackagePlus className="w-4 h-4" />
-            <span>{isPurchase ? 'تعریف کالای خرید جدید' : 'تعریف کالا/خدمت جدید'}</span>
+            <span>کالای جدید</span>
           </button>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { Category, Guest, Item, SalesInvoice } from '../types';
 import { normalizePersianText, toEnglishDigits } from './persianDate';
 import { isProformaInvoice } from './guestSync';
 import { isInvoiceSettled, paidAmountOf, remainingOf } from './payments';
+import { resolveCatalogCategoryForSalesItem } from './categorySync';
 
 /**
  * Everything the guest profile page shows, computed from the guest's invoices.
@@ -75,21 +76,19 @@ export function invoicesOfGuest(guest: Guest, invoices: SalesInvoice[]): SalesIn
 }
 
 const STAY_RE = /اقامت/;
-const FOOD_RE = /رستوران|غذا|خوراک|نوشیدنی|پذیرایی/;
+const FOOD_RE = /رستوران|غذا|خوراک|نوشیدنی|پذیرایی|قهوه|کافه/;
 
 function categoryOf(
   item: NonNullable<SalesInvoice['items']>[number],
   categories: Category[],
   catalog: Item[]
 ): { key: string; name: string } {
+  const resolved = resolveCatalogCategoryForSalesItem(item, categories, catalog);
+  if (resolved) return { key: resolved.id, name: resolved.name };
   if (item.categoryName) return { key: item.categoryId || item.categoryName, name: item.categoryName };
   if (item.categoryId) {
     const c = categories.find((x) => x.id === item.categoryId);
     if (c) return { key: c.id, name: c.name };
-  }
-  if (item.itemId) {
-    const cat = catalog.find((x) => x.id === item.itemId);
-    if (cat) return { key: cat.categoryId || cat.categoryName, name: cat.categoryName };
   }
   return { key: 'other', name: 'سایر / بدون دسته‌بندی' };
 }

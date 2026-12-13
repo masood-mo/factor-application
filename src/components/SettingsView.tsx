@@ -221,18 +221,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto py-6 px-4 sm:px-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-xl font-black text-amber-950 flex items-center gap-2">
-            <Building2 className="w-6 h-6 text-amber-800" />
-            تنظیمات جامع اقامتگاه بوم‌گردی خانه برزک
-          </h2>
-          <p className="text-xs text-amber-900/70 mt-1">
-            مشخصات حقوقی، کداقتصادی، لوگو، مهر، امضا، عنوان مشتری، قالب واتساپ و ردیف‌های بودجه
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-3 mb-5">
+        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+          <Building2 className="w-5 h-5 text-amber-800" />
+          تنظیمات اقامتگاه
+        </h2>
         {successMessage && (
-          <div className="flex items-center gap-1.5 bg-emerald-50 text-emerald-800 px-3.5 py-2 rounded-xl text-xs font-bold border border-emerald-300 shadow-2xs">
+          <div className="flex items-center gap-1.5 bg-emerald-50 text-emerald-800 px-3 py-1.5 rounded-xl text-xs font-bold border border-emerald-300">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             {successMessage}
           </div>

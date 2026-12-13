@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { buildWageCategoryBudget, wagePercentageOf } from '../utils/wageBudget';
+import { resolveCatalogCategoryForSalesItem } from '../utils/categorySync';
 import {
   Calculator,
   PieChart,
@@ -143,81 +144,7 @@ export function resolveSalesCategory(
   categories: Category[],
   salesCatalogItems: Item[] = []
 ): Category | null {
-  const normItemName = normalizePersianText(item.itemName || '');
-  const normCatName = normalizePersianText(item.categoryName || '');
-
-  // 1. Direct categoryId match (User's explicit selection is always primary)
-  if (item.categoryId) {
-    const found = categories.find((c) => c.id === item.categoryId);
-    if (found) return found;
-  }
-
-  // 2. Direct categoryName match
-  if (normCatName) {
-    const found = categories.find((c) => {
-      const cn = normalizePersianText(c.name);
-      return cn === normCatName || normCatName.includes(cn) || cn.includes(normCatName);
-    });
-    if (found) return found;
-  }
-
-  // 3. Catalog Item match
-  if (item.itemId) {
-    const sItem = salesCatalogItems.find((s) => s.id === item.itemId);
-    if (sItem?.categoryId) {
-      const found = categories.find((c) => c.id === sItem.categoryId);
-      if (found) return found;
-    }
-    if (sItem?.categoryName) {
-      const scn = normalizePersianText(sItem.categoryName);
-      const found = categories.find((c) => normalizePersianText(c.name) === scn);
-      if (found) return found;
-    }
-  }
-
-  // 4. Keyword matching fallback for known sales domains
-  for (const cat of categories) {
-    const cName = normalizePersianText(cat.name);
-    // Accommodation & Breakfast
-    if (
-      (cName.includes('اقامت') || cName.includes('صبحانه') || cat.id === 'cat-1') &&
-      /اقامت|اتاق|سوئیت|شاه‌نشین|شاه نشین|ترنج|دربست|حیاط|صبحانه|اسکان|رزرو|تخت|نفر اضافه/.test(normItemName)
-    ) {
-      return cat;
-    }
-    // Restaurant & Beverages & Food
-    if (
-      (cName.includes('رستوران') || cName.includes('نوشیدنی') || cName.includes('غذا') || cat.id === 'cat-2') &&
-      /دیزی|غذا|کباب|شامی|قرمساق|چای|شربت|دمنوش|پذیرایی|دوغ|ترشی|ناهار|شام|شام محلی|سینی|کیک|قهوه/.test(normItemName)
-    ) {
-      return cat;
-    }
-    // Handcrafts & Rosewater & Souvenirs
-    if (
-      (cName.includes('دست‌آفرید') || cName.includes('دست افرید') || cName.includes('صنایع') || cName.includes('سوغات') || cat.id === 'cat-3') &&
-      /گلاب|عرق|عرقیات|نعناع|نعنا|بیدمشک|صنایع|صنایع دستی|گلیم|دست‌آفرید|دست افرید|سوغات|کوزه|سفال/.test(normItemName)
-    ) {
-      return cat;
-    }
-    // Tours & Eco-tourism experiences
-    if (
-      (cName.includes('تور') || cName.includes('بوم‌گردی') || cName.includes('تجارب') || cat.id === 'cat-4') &&
-      /تور|کویر|باغ|باغ‌گردی|رصد|ستارگان|گشت|راهنما|دوچرخه|عکاسی/.test(normItemName)
-    ) {
-      return cat;
-    }
-  }
-
-  // 5. Keyword match from category name words
-  for (const cat of categories) {
-    const cName = normalizePersianText(cat.name);
-    const keywords = cName.split(/[\s،,و/]+/).filter((k) => k.length > 2);
-    if (keywords.some((k) => normItemName.includes(k))) {
-      return cat;
-    }
-  }
-
-  return null;
+  return resolveCatalogCategoryForSalesItem(item, categories, salesCatalogItems);
 }
 
 interface BudgetAndInvestorViewProps {
@@ -537,16 +464,11 @@ export function BudgetAndInvestorView({
     <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
       
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-black text-amber-950 flex items-center gap-2">
-            <Calculator className="w-6 h-6 text-amber-800" />
-            تحلیل ردیف‌های بودجه مصوب اقامتگاه
-          </h2>
-          <p className="text-xs text-amber-900/70 mt-1">
-            سنجش انحراف از بودجه مصوب، نظارت بر سقف‌های تخصیص‌یافته و مقایسه با هزینه‌های واقعی انجام شده
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+          <Calculator className="w-5 h-5 text-amber-800" />
+          بودجه مصوب
+        </h2>
 
         {/* Date Filter Quick Presets */}
         <div className="flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-amber-900/15 shadow-xs">

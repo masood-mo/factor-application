@@ -36,6 +36,7 @@ import {
   isProformaInvoice,
   sameInvoiceIdentity
 } from '../utils/guestSync';
+import { resolveSalesInvoicesWithCatalog } from '../utils/categorySync';
 
 const SETTINGS_DOC = 'general';
 
@@ -613,6 +614,7 @@ export async function saveItem(item: Partial<Item>): Promise<Item> {
   };
   const list = getLocalCache<Item[]>('items', DEFAULT_ITEMS);
   const idx = list.findIndex(i => i.id === id);
+  const prevItem = idx >= 0 ? list[idx] : undefined;
   if (idx >= 0) list[idx] = itemObj;
   else list.push(itemObj);
   setLocalCache('items', list);
@@ -621,6 +623,52 @@ export async function saveItem(item: Partial<Item>): Promise<Item> {
     await setDoc(doc(db, 'items', id), sanitizeForFirestore(itemObj), { merge: true });
   });
   syncToD1('items', itemObj);
+
+  // Propagate catalog item's category (and itemId link) to existing sales invoices
+  const normNewName = normalizePersianText(itemObj.name || '');
+  const normPrevName = normalizePersianText(prevItem?.name || '');
+  const cachedSales = getLocalCache<SalesInvoice[]>('sales_invoices', []);
+  let salesChanged = false;
+  const updatedSales = cachedSales.map((inv) => {
+    if (!Array.isArray(inv.items) || inv.items.length === 0) return inv;
+    let invChanged = false;
+    const nextItems = inv.items.map((row) => {
+      const normRowName = normalizePersianText(row.itemName || '');
+      const matchesById = row.itemId === id;
+      const matchesByName =
+        !row.itemId &&
+        normRowName !== '' &&
+        (normRowName === normNewName || (normPrevName !== '' && normRowName === normPrevName));
+      if (!matchesById && !matchesByName) return row;
+
+      if (
+        row.itemId !== id ||
+        row.categoryId !== itemObj.categoryId ||
+        row.categoryName !== itemObj.categoryName
+      ) {
+        invChanged = true;
+        return {
+          ...row,
+          itemId: id,
+          categoryId: itemObj.categoryId,
+          categoryName: itemObj.categoryName,
+        };
+      }
+      return row;
+    });
+    if (!invChanged) return inv;
+    salesChanged = true;
+    const nextInv: SalesInvoice = { ...inv, items: nextItems };
+    safeFirestoreOp(async () => {
+      await setDoc(doc(db, 'sales_invoices', nextInv.id), salesInvoiceForFirestore(nextInv), { merge: true });
+    });
+    syncToD1('sales_invoices', nextInv);
+    return nextInv;
+  });
+  if (salesChanged) {
+    setLocalCache('sales_invoices', updatedSales);
+  }
+
   return itemObj;
 }
 
@@ -763,6 +811,7 @@ export async function savePurchaseItem(item: Partial<Item>): Promise<Item> {
   };
   const list = getLocalCache<Item[]>('purchase_items', DEFAULT_PURCHASE_ITEMS);
   const idx = list.findIndex((i) => i.id === id);
+  const prevItem = idx >= 0 ? list[idx] : undefined;
   if (idx >= 0) list[idx] = itemObj;
   else list.push(itemObj);
   setLocalCache('purchase_items', list);
@@ -771,6 +820,52 @@ export async function savePurchaseItem(item: Partial<Item>): Promise<Item> {
     await setDoc(doc(db, 'purchase_items', id), sanitizeForFirestore(itemObj), { merge: true });
   });
   syncToD1('purchase_items', itemObj);
+
+  // Propagate purchase item category reassignment to matching purchase invoices
+  // (only rows still using the old category or empty, preserving explicit manual row overrides)
+  if (prevItem && (prevItem.categoryId !== itemObj.categoryId || prevItem.categoryName !== itemObj.categoryName)) {
+    const normNewName = normalizePersianText(itemObj.name || '');
+    const normPrevName = normalizePersianText(prevItem.name || '');
+    const cachedPurchases = getLocalCache<PurchaseInvoice[]>('purchase_invoices', []);
+    let purchasesChanged = false;
+    const updatedPurchases = cachedPurchases.map((inv) => {
+      if (!Array.isArray(inv.items) || inv.items.length === 0) return inv;
+      let invChanged = false;
+      const nextItems = inv.items.map((row) => {
+        const normRowName = normalizePersianText(row.itemName || '');
+        const matchesItem =
+          row.itemId === id ||
+          (!row.itemId && normRowName !== '' && (normRowName === normNewName || (normPrevName !== '' && normRowName === normPrevName)));
+        if (!matchesItem) return row;
+
+        const hasOldOrEmptyCat = !row.categoryId || row.categoryId === prevItem.categoryId;
+        if (!hasOldOrEmptyCat) return row;
+
+        if (row.categoryId !== itemObj.categoryId || row.categoryName !== itemObj.categoryName) {
+          invChanged = true;
+          return {
+            ...row,
+            itemId: row.itemId || id,
+            categoryId: itemObj.categoryId,
+            categoryName: itemObj.categoryName,
+          };
+        }
+        return row;
+      });
+      if (!invChanged) return inv;
+      purchasesChanged = true;
+      const nextInv: PurchaseInvoice = { ...inv, items: nextItems };
+      safeFirestoreOp(async () => {
+        await setDoc(doc(db, 'purchase_invoices', nextInv.id), sanitizeForFirestore(nextInv), { merge: true });
+      });
+      syncToD1('purchase_invoices', nextInv);
+      return nextInv;
+    });
+    if (purchasesChanged) {
+      setLocalCache('purchase_invoices', updatedPurchases);
+    }
+  }
+
   return itemObj;
 }
 
@@ -1381,27 +1476,18 @@ export async function fetchSalesInvoices(): Promise<SalesInvoice[]> {
       merged.filter((i) => legacyInvoiceIds.includes(i.id)).forEach((i) => syncToD1('sales_invoices', i));
     }
 
-    // Dynamic category name sync for invoice items based on current sales categories
+    // Dynamic category sync for invoice items based on live sales catalog items and categories
     const currentCats = getLocalCache<Category[]>('categories', DEFAULT_CATEGORIES);
-    const catMap = new Map<string, string>();
-    currentCats.forEach(c => {
-      catMap.set(c.id, c.name);
-    });
-    merged.forEach(inv => {
-      if (Array.isArray(inv.items)) {
-        inv.items.forEach(it => {
-          if (it.categoryId && catMap.has(it.categoryId)) {
-            it.categoryName = catMap.get(it.categoryId)!;
-          }
-        });
-      }
-    });
+    const currentItems = getLocalCache<Item[]>('items', DEFAULT_ITEMS);
+    const resolvedMerged = resolveSalesInvoicesWithCatalog(merged, currentCats, currentItems);
 
-    merged.sort((a, b) => (b.createdAt || b.date || '').localeCompare(a.createdAt || a.date || ''));
-    setLocalCache('sales_invoices', merged);
-    return merged;
+    resolvedMerged.sort((a, b) => (b.createdAt || b.date || '').localeCompare(a.createdAt || a.date || ''));
+    setLocalCache('sales_invoices', resolvedMerged);
+    return resolvedMerged;
   } catch {
-    return cached.map(normalizeSalesInvoice);
+    const currentCats = getLocalCache<Category[]>('categories', DEFAULT_CATEGORIES);
+    const currentItems = getLocalCache<Item[]>('items', DEFAULT_ITEMS);
+    return resolveSalesInvoicesWithCatalog(cached.map(normalizeSalesInvoice), currentCats, currentItems);
   }
 }
 

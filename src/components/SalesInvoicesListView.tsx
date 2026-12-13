@@ -93,23 +93,18 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
     <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 space-y-6">
       
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
-            <FileText className="w-6 h-6 text-amber-800" />
-            لیست فاکتورها و پیش‌فاکتورهای فروش اقامتگاه
-          </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            مشاهده، ویرایش، خروجی عکس و PDF، ارسال مستقیم به واتساپ و تلگرام {customerTitle}ان
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+          <FileText className="w-5 h-5 text-amber-800" />
+          فاکتورهای فروش
+        </h2>
 
         <button
           onClick={onAddNewInvoice}
-          className="flex items-center gap-2 bg-amber-800 hover:bg-amber-900 text-white px-4 py-2.5 rounded-2xl text-xs font-bold shadow-xs transition-all cursor-pointer self-start md:self-auto"
+          className="flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4 text-amber-300" />
-          <span>صدور فاکتور جدید</span>
+          <span>فاکتور جدید</span>
         </button>
       </div>
 

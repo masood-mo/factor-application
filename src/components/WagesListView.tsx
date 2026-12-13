@@ -187,31 +187,26 @@ export function WagesListView({
     <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
       
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-black text-amber-950 flex items-center gap-2">
-            <Banknote className="w-6 h-6 text-amber-800" />
-            ثبت و مدیریت پرداخت دستمزد و حقوق پرسنل
-          </h2>
-          <p className="text-xs text-amber-900/70 mt-1">
-            ثبت اسناد حقوق ماهانه، دستمزد ساعتی، پاداش، انعام و مساعده همکاران اقامتگاه
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+          <Banknote className="w-5 h-5 text-amber-800" />
+          حقوق و دستمزد
+        </h2>
 
         <button
           onClick={handleOpenNewWage}
-          className="flex items-center gap-2 bg-amber-800 hover:bg-amber-900 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer self-start md:self-auto"
+          className="flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4 text-amber-300" />
-          <span>ثبت پرداخت دستمزد جدید</span>
+          <span>پرداخت جدید</span>
         </button>
       </div>
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="bg-white rounded-2xl p-4 border border-amber-900/15 shadow-xs flex items-center justify-between">
           <div>
-            <span className="text-xs font-semibold text-slate-500">مجموع کل دستمزدهای پرداختی</span>
+            <span className="text-xs font-semibold text-slate-500">مجموع دستمزدهای پرداختی</span>
             <p className="text-2xl font-black text-slate-900 font-mono mt-1">
               {formatPersianPrice(totalPayroll)} <span className="text-xs font-normal">تومان</span>
             </p>
@@ -223,8 +218,8 @@ export function WagesListView({
 
         <div className="bg-white rounded-2xl p-4 border border-amber-900/15 shadow-xs flex items-center justify-between">
           <div>
-            <span className="text-xs font-semibold text-slate-500">تعداد پرداخت‌های ثبت شده</span>
-            <p className="text-2xl font-black text-slate-900 mt-1">
+            <span className="text-xs font-semibold text-slate-500">تعداد پرداخت‌ها</span>
+            <p className="text-2xl font-black text-slate-900 font-mono mt-1">
               {wagePayments.length} <span className="text-xs font-normal">سند</span>
             </p>
           </div>
@@ -232,32 +227,15 @@ export function WagesListView({
             <UserCheck className="w-5 h-5" />
           </div>
         </div>
-
-        <div className="bg-white rounded-2xl p-4 border border-amber-900/15 shadow-xs flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-slate-500">وضعیت در تراز مالی</span>
-            <p className="text-sm font-bold text-amber-900 mt-1">
-              کسر خودکار از سرجمع هزینه‌های اقامتگاه
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
-            <Award className="w-5 h-5" />
-          </div>
-        </div>
       </div>
 
       {/* Wage categories: every category sits under the "حقوق و دستمزد" budget row */}
       <div className="bg-white rounded-2xl border border-amber-900/15 shadow-xs overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border-b border-slate-100">
-          <div>
-            <h3 className="text-sm font-black text-amber-950 flex items-center gap-2">
-              <Layers className="w-4 h-4 text-amber-800" />
-              دسته‌بندی حقوق و دستمزد و سهم هر دسته از درآمد
-            </h3>
-            <p className="text-[11px] text-slate-500 mt-1">
-              درصد هر دسته از درآمد مشمول بودجه کنار گذاشته می‌شود. جمع درصدها همان سقف ردیف «حقوق و دستمزد» در بودجه است.
-            </p>
-          </div>
+          <h3 className="text-sm font-black text-amber-950 flex items-center gap-2">
+            <Layers className="w-4 h-4 text-amber-800" />
+            دسته‌بندی حقوق و دستمزد
+          </h3>
           <div className="flex items-center gap-2 self-start sm:self-auto">
             {wageCategories.length > 0 && (
               <span

@@ -45,23 +45,18 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
     <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 space-y-6">
       
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-            <ShoppingBag className="w-6 h-6 text-emerald-700" />
-            پنجره لیست فاکتورهای خرید و هزینه‌ها
-          </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            مدیریت فاکتورهای خرید از فروشندگان و تامین‌کنندگان اقامتگاه در بازه زمانی مشخص
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+          <ShoppingBag className="w-5 h-5 text-emerald-700" />
+          فاکتورهای خرید
+        </h2>
 
         <button
           onClick={onAddNewInvoice}
-          className="flex items-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer self-start md:self-auto"
+          className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
-          <span>ثبت فاکتور خرید جدید</span>
+          <span>فاکتور خرید جدید</span>
         </button>
       </div>
 

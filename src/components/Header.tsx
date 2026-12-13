@@ -95,25 +95,21 @@ export const Header: React.FC<HeaderProps> = ({
     setDeferredPrompt(null);
   };
 
-  // 4 Main Menu Categories with clean sub-menus
   const menuCategories = [
     {
       id: 'sales_group',
       title: 'فروش',
-      shortTitle: 'فروش',
       icon: ShoppingBag,
       subItems: [
         {
           id: 'new_sales_invoice' as ActiveTab,
-          label: 'صدور فاکتور فروش جدید',
-          desc: 'ثبت سریع اقلام یا صدای هوشمند',
+          label: 'فاکتور فروش جدید',
           icon: PlusCircle,
           highlight: true
         },
         {
           id: 'sales_invoices_list' as ActiveTab,
           label: 'لیست فاکتورهای فروش',
-          desc: 'مشاهده، چاپ، تسویه و پیش‌فاکتورها',
           icon: FileText
         }
       ]
@@ -121,106 +117,90 @@ export const Header: React.FC<HeaderProps> = ({
     {
       id: 'guests_group',
       title: `${customerTitle}‌ها`,
-      shortTitle: `${customerTitle}‌ها`,
       icon: Users,
       subItems: [
         {
           id: 'guest_profiles' as ActiveTab,
           label: `پروفایل ${customerTitle}‌ها`,
-          desc: 'خلاصه‌ی وضعیت، فاکتورها، اقامت و خوراک هر نفر',
           icon: CircleUser,
           highlight: true
         },
         {
           id: 'guests_list' as ActiveTab,
           label: `${customerTitle}‌ها و کیف پول`,
-          desc: 'مانده حساب، شارژ و مدیریت اطلاعات',
           icon: Users
         }
       ]
     },
     {
       id: 'purchase_group',
-      title: 'خرید و هزینه‌ها',
-      shortTitle: 'خرید',
+      title: 'خرید و هزینه',
       icon: CreditCard,
       subItems: [
         {
           id: 'new_purchase_invoice' as ActiveTab,
-          label: 'ثبت فاکتور خرید جدید',
-          desc: 'ثبت خرید اقلام و مواد اولیه',
+          label: 'فاکتور خرید جدید',
           icon: PlusCircle
         },
         {
           id: 'purchase_invoices_list' as ActiveTab,
           label: 'لیست فاکتورهای خرید',
-          desc: 'بدهی به تامین‌کنندگان و اصناف',
           icon: CreditCard
         },
         {
           id: 'wages_list' as ActiveTab,
-          label: 'دستمزد و حقوق پرسنل',
-          desc: 'ثبت پرداختی‌ها و تسویه کارکنان',
+          label: 'حقوق و دستمزد',
           icon: Banknote
         },
         {
           id: 'investor_payouts' as ActiveTab,
-          label: 'محاسبه و پرداخت سود سرمایه‌گذار',
-          desc: 'محاسبه سود، تفکیک دسته‌ها، تقسیم سهم و تسویه',
+          label: 'سود سرمایه‌گذاران',
           icon: Award
         }
       ]
     },
     {
       id: 'treasury_group',
-      title: 'خزانه‌داری و مالی',
-      shortTitle: 'مالی',
+      title: 'مالی',
       icon: Calculator,
       badge: dueChequesCount > 0 ? dueChequesCount : undefined,
       subItems: [
         {
           id: 'cheques_list' as ActiveTab,
-          label: 'مدیریت چک‌ها و سررسید',
-          desc: 'هشدارهای سررسید چک‌های دریافتی/پرداختی',
+          label: 'مدیریت چک‌ها',
           icon: CreditCard,
           badge: dueChequesCount > 0 ? dueChequesCount : undefined
         },
         {
           id: 'budget_investor' as ActiveTab,
-          label: 'تحلیل ردیف‌های بودجه مصوب',
-          desc: 'سنجش انحراف از بودجه مصوب و هزینه‌های واقعی',
+          label: 'بودجه مصوب',
           icon: Calculator
         }
       ]
     },
     {
       id: 'system_group',
-      title: 'پایه و گزارش‌ها',
-      shortTitle: 'پایه',
+      title: 'پایه و گزارش',
       icon: FolderOpen,
       subItems: [
         {
           id: 'items_catalog' as ActiveTab,
-          label: 'کاتالوگ کالا و خدمات',
-          desc: 'تعریف کالاها، خدمات، هزینه‌ها و اقلام اقامتگاه',
+          label: 'کالا و خدمات',
           icon: List
         },
         {
           id: 'reports' as ActiveTab,
-          label: 'گزارش‌های مالی و تحلیلی',
-          desc: 'سود و زیان، تراز و نمودارهای آماری',
+          label: 'گزارش‌های مالی',
           icon: BarChart3
         },
         {
           id: 'settings' as ActiveTab,
-          label: 'تنظیمات اقامتگاه',
-          desc: 'مشخصات، چاپ، درصدها و سربرگ',
+          label: 'تنظیمات',
           icon: Settings
         },
         {
           id: 'backup_restore' as any,
-          label: 'پشتیبان‌گیری و بازیابی پایگاه داده',
-          desc: 'دانلود فایل JSON یا بازیابی نسخه پشتیبان',
+          label: 'پشتیبان‌گیری و بازیابی',
           icon: Database,
           highlight: true
         }
@@ -247,35 +227,30 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      <header className="bg-white/95 border-b border-amber-900/15 sticky top-0 z-40 shadow-xs no-print backdrop-blur-md">
+      <header className="bg-white/95 border-b border-slate-200 sticky top-0 z-40 no-print backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
+          <div className="flex items-center justify-between h-14">
             
             {/* Brand Logo & Title */}
-            <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
               {settings.lodgeLogo ? (
                 <img
                   src={settings.lodgeLogo}
                   alt={settings.lodgeName}
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-amber-900/20 shadow-xs"
+                  className="w-8 h-8 rounded-lg object-cover border border-amber-900/20 shrink-0"
                 />
               ) : (
-                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-800 text-amber-200 flex items-center justify-center font-bold shadow-xs border border-amber-900/30">
-                  <Building2 className="w-5 h-5 text-amber-200" />
+                <div className="w-8 h-8 rounded-lg bg-amber-800 text-amber-200 flex items-center justify-center font-bold shrink-0">
+                  <Building2 className="w-4 h-4 text-amber-200" />
                 </div>
               )}
-              <div>
-                <h1 className="text-xs sm:text-sm md:text-base font-black text-slate-900 leading-tight flex items-center gap-1.5">
-                  {settings.lodgeName || 'اقامتگاه بوم‌گردی خانه برزک'}
-                </h1>
-                <p className="text-[10px] sm:text-[11px] text-amber-900/70 font-medium hidden xs:block">
-                  سیستم هوشمند حسابداری، بودجه و فاکتور
-                </p>
-              </div>
+              <h1 className="text-xs sm:text-sm font-black text-slate-900 truncate">
+                {settings.lodgeName || 'اقامتگاه بوم‌گردی خانه برزک'}
+              </h1>
             </div>
 
             {/* Desktop Structured Main Menus with Dropdowns */}
-            <nav ref={dropdownRef} className="hidden md:flex items-center gap-2">
+            <nav ref={dropdownRef} className="hidden md:flex items-center gap-1">
               {menuCategories.map((cat) => {
                 const CatIcon = cat.icon;
                 const active = isGroupActive(cat);
@@ -286,21 +261,21 @@ export const Header: React.FC<HeaderProps> = ({
                     <button
                       type="button"
                       onClick={() => setOpenDropdown(isOpen ? null : cat.id)}
-                      className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                         active
-                          ? 'bg-amber-800 text-white shadow-xs'
+                          ? 'bg-amber-800 text-white'
                           : 'text-slate-700 hover:text-amber-950 hover:bg-amber-50'
                       }`}
                     >
-                      <CatIcon className={`w-3.5 h-3.5 ${active ? 'text-amber-300' : 'text-slate-400'}`} />
+                      <CatIcon className={`w-3.5 h-3.5 ${active ? 'text-amber-200' : 'text-slate-400'}`} />
                       <span>{cat.title}</span>
                       {cat.badge !== undefined && (
-                        <span className="bg-rose-600 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full animate-pulse shadow-xs">
+                        <span className="bg-rose-600 text-white text-[10px] font-mono font-bold px-1.5 rounded-md leading-4">
                           {cat.badge}
                         </span>
                       )}
                       <ChevronDown
-                        className={`w-3 h-3 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''} ${
+                        className={`w-3 h-3 transition-transform duration-150 ${isOpen ? 'rotate-180' : ''} ${
                           active ? 'text-amber-200' : 'text-slate-400'
                         }`}
                       />
@@ -308,11 +283,8 @@ export const Header: React.FC<HeaderProps> = ({
 
                     {/* Dropdown Menu Window */}
                     {isOpen && (
-                      <div className="absolute top-full right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-amber-900/15 p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150 text-right">
-                        <div className="text-[10px] font-bold text-amber-900/60 px-2.5 py-1 mb-1 border-b border-slate-100">
-                          بخش {cat.title}
-                        </div>
-                        <div className="space-y-1">
+                      <div className="absolute top-full right-0 mt-1.5 w-52 bg-white rounded-xl shadow-lg border border-slate-200 p-1.5 z-50 text-right">
+                        <div className="space-y-0.5">
                           {cat.subItems.map((sub) => {
                             const SubIcon = sub.icon;
                             const isSubActive = activeTab === sub.id;
@@ -321,34 +293,21 @@ export const Header: React.FC<HeaderProps> = ({
                                 key={sub.id}
                                 type="button"
                                 onClick={() => handleSelectTab(sub.id)}
-                                className={`w-full flex items-start gap-2.5 p-2 rounded-xl text-right transition-all cursor-pointer ${
+                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-right transition-colors cursor-pointer ${
                                   isSubActive
                                     ? 'bg-amber-100/80 text-amber-950 font-black'
-                                    : 'hover:bg-slate-50 text-slate-700'
+                                    : 'hover:bg-slate-50 text-slate-700 font-semibold'
                                 }`}
                               >
-                                <div
-                                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                                    isSubActive
-                                      ? 'bg-amber-800 text-white'
-                                      : sub.highlight
-                                      ? 'bg-amber-100 text-amber-900'
-                                      : 'bg-slate-100 text-slate-600'
-                                  }`}
-                                >
-                                  <SubIcon className="w-3.5 h-3.5" />
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <SubIcon className={`w-3.5 h-3.5 shrink-0 ${isSubActive ? 'text-amber-800' : 'text-slate-400'}`} />
+                                  <span className="text-xs truncate">{sub.label}</span>
                                 </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-xs font-bold truncate">{sub.label}</span>
-                                    {sub.badge !== undefined && (
-                                      <span className="bg-rose-600 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full">
-                                        {sub.badge}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p className="text-[10px] text-slate-400 truncate mt-0.5">{sub.desc}</p>
-                                </div>
+                                {sub.badge !== undefined && (
+                                  <span className="bg-rose-600 text-white text-[10px] font-mono font-bold px-1.5 rounded-md leading-4">
+                                    {sub.badge}
+                                  </span>
+                                )}
                               </button>
                             );
                           })}
@@ -358,39 +317,28 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
                 );
               })}
-
-              {/* Instant Action: New Invoice */}
-              <button
-                type="button"
-                onClick={() => handleSelectTab('new_sales_invoice')}
-                className="flex items-center gap-1.5 bg-gradient-to-l from-amber-700 to-amber-800 hover:from-amber-800 hover:to-amber-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer ml-1"
-              >
-                <PlusCircle className="w-3.5 h-3.5 text-amber-300" />
-                <span>+ فاکتور فروش</span>
-              </button>
             </nav>
 
             {/* Header Right Controls */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1.5 shrink-0">
               
               {/* Cheque Due Alarm Bell (Direct Click) */}
               {dueChequesCount > 0 && (
                 <button
                   type="button"
                   onClick={() => handleSelectTab('cheques_list')}
-                  className="flex items-center gap-1 bg-rose-50 border border-rose-200 text-rose-700 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-xs hover:bg-rose-100 transition-all cursor-pointer"
+                  className="flex items-center gap-1 bg-rose-50 border border-rose-200 text-rose-700 px-2 py-1.5 rounded-lg text-xs font-bold hover:bg-rose-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   title={`${dueChequesCount} چک در آستانه سررسید`}
                 >
-                  <BellRing className="w-3.5 h-3.5 text-rose-600 animate-bounce" />
-                  <span className="hidden sm:inline">سررسید چک:</span>
-                  <span className="bg-rose-600 text-white text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold">
+                  <BellRing className="w-3.5 h-3.5 text-rose-600" />
+                  <span className="bg-rose-600 text-white text-[10px] px-1.5 rounded-md font-mono font-bold leading-4">
                     {dueChequesCount}
                   </span>
                 </button>
               )}
 
               {/* Jalali Date Badge */}
-              <div className="hidden lg:flex items-center gap-1.5 bg-amber-50/80 border border-amber-200/80 px-2.5 py-1.5 rounded-xl text-xs font-bold text-amber-950 shadow-2xs">
+              <div className="hidden lg:flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-700 whitespace-nowrap shrink-0">
                 <Calendar className="w-3.5 h-3.5 text-amber-800" />
                 <span>{formatPersianDate(getCurrentJalaliDate())}</span>
               </div>
@@ -400,35 +348,24 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   type="button"
                   onClick={onOpenBackupRestore}
-                  className="flex items-center gap-1.5 bg-gradient-to-l from-amber-900 to-amber-950 hover:from-amber-800 hover:to-amber-900 text-amber-100 border border-amber-800 px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
-                  title="پشتیبان‌گیری و بازیابی پایگاه داده (JSON)"
+                  className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="پشتیبان‌گیری و بازیابی"
                 >
                   <Database className="w-3.5 h-3.5 text-amber-300" />
-                  <span className="hidden sm:inline">پشتیبان‌گیری</span>
+                  <span className="hidden sm:inline">پشتیبان</span>
                 </button>
               )}
-
-              {/* Source ZIP Download */}
-              <a
-                href="/api/download-zip"
-                download="factor-application.zip"
-                className="hidden sm:flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300/80 px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-2xs transition-all cursor-pointer"
-                title="دانلود فایل ZIP سورس‌کد کامل پروژه"
-              >
-                <Download className="w-3.5 h-3.5 text-amber-800" />
-                <span className="hidden md:inline">دانلود ZIP</span>
-              </a>
 
               {/* PWA Install */}
               {isInstallable && (
                 <button
                   type="button"
                   onClick={handleInstallClick}
-                  className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white px-2.5 py-1.5 rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
-                  title="نصب اپلیکیشن روی دستگاه"
+                  className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="نصب برنامه"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">نصب برنامه</span>
+                  <span className="hidden sm:inline">نصب</span>
                 </button>
               )}
 
@@ -436,8 +373,8 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="md:hidden p-2 rounded-xl text-slate-700 hover:bg-slate-100 transition-all cursor-pointer"
-                aria-label="منوی اصلی"
+                className="md:hidden p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                aria-label="منو"
               >
                 {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
@@ -578,7 +515,7 @@ export const Header: React.FC<HeaderProps> = ({
             <Calculator className="w-5 h-5 mb-0.5" />
             <span className="text-[10px]">مالی و چک</span>
             {dueChequesCount > 0 && (
-              <span className="absolute top-0 right-1.5 w-2 h-2 rounded-full bg-rose-600 ring-2 ring-white animate-ping" />
+              <span className="absolute top-0.5 right-1.5 w-2 h-2 rounded-full bg-rose-600 ring-2 ring-white" />
             )}
           </button>
 

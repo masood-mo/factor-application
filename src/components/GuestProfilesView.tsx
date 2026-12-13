@@ -207,7 +207,6 @@ export function GuestProfilesView({
               </div>
               <div className="min-w-0">
                 <h2 className="text-lg font-black text-amber-950 truncate">{g.name}</h2>
-                <p className="text-xs text-slate-500">پروفایل {customerTitle}</p>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -472,13 +471,10 @@ export function GuestProfilesView({
   return (
     <div className="max-w-5xl mx-auto py-6 px-4 sm:px-6 flex flex-col gap-5">
       <div>
-        <h2 className="text-xl font-black text-amber-950 flex items-center gap-2">
-          <CircleUser className="w-6 h-6 text-amber-800" />
+        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+          <CircleUser className="w-5 h-5 text-amber-800" />
           پروفایل {customerTitle}‌ها
         </h2>
-        <p className="text-xs text-amber-900/70 mt-1">
-          خلاصه‌ی وضعیت هر {customerTitle}: فاکتورها، مبلغ‌ها، اقامت و خوراک
-        </p>
       </div>
 
       <div className="grid grid-cols-3 gap-3">

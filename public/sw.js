@@ -1,4 +1,4 @@
-const CACHE_NAME = 'boomgard-accounting-v4';
+const CACHE_NAME = 'boomgard-accounting-v5';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -27,9 +27,23 @@ self.addEventListener('fetch', (event) => {
   // Only handle GET requests
   if (event.request.method !== 'GET') return;
 
-  // Never cache or intercept API calls (guests, invoices, ... must always come fresh from the server)
-  if (new URL(event.request.url).pathname.startsWith('/api/')) return;
-  
+  const url = new URL(event.request.url);
+
+  // Never intercept cross-origin requests (e.g., Cloud Firestore, Firebase Auth, CDNs)
+  if (url.origin !== self.location.origin) return;
+
+  // Never cache or intercept API calls or Vite dev endpoints
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/@vite/') ||
+    url.pathname.startsWith('/@react-refresh') ||
+    url.pathname.startsWith('/@id/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
+    return;
+  }
+
   // Network first strategy to always get latest build
   event.respondWith(
     fetch(event.request)
@@ -47,7 +61,10 @@ self.addEventListener('fetch', (event) => {
           if (cachedResponse) {
             return cachedResponse;
           }
-          return caches.match('/');
+          if (event.request.mode === 'navigate') {
+            return caches.match('/');
+          }
+          return new Response('', { status: 503, statusText: 'Offline' });
         });
       })
   );

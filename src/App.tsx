@@ -67,6 +67,7 @@ import {
 import { getCurrentJalaliDate } from './utils/persianDate';
 
 import { Header } from './components/Header';
+import { QuickAccessBar } from './components/QuickAccessBar';
 import { SettingsView } from './components/SettingsView';
 import { ItemsCatalogView } from './components/ItemsCatalogView';
 import { SalesInvoiceFormView } from './components/SalesInvoiceFormView';
@@ -76,6 +77,7 @@ import { PurchaseInvoicesListView } from './components/PurchaseInvoicesListView'
 import { GuestsListView } from './components/GuestsListView';
 import { GuestProfilesView } from './components/GuestProfilesView';
 import { resolveInvoicesWithGuests } from './utils/guestSync';
+import { resolveSalesInvoicesWithCatalog } from './utils/categorySync';
 import { ChequesListView } from './components/ChequesListView';
 import { WagesListView } from './components/WagesListView';
 import { InvestorPayoutsView } from './components/InvestorPayoutsView';
@@ -108,18 +110,21 @@ export default function App() {
   const [investorPayouts, setInvestorPayouts] = useState<InvestorPayout[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
 
-  // Data freshness / version indicators (so a stale phone is easy to recognise)
-  const [lastSyncAt, setLastSyncAt] = useState<number>(0);
+  // Data freshness / version indicators
   const [syncOk, setSyncOk] = useState<boolean | null>(null);
   const [newBuildAvailable, setNewBuildAvailable] = useState<boolean>(false);
   const lastSyncRef = useRef<number>(0);
 
-  // Guest profile is the single source of truth for guest identity:
-  // overlay the current profile on every invoice linked by guestId, so a profile edit
-  // shows up immediately in lists, prints and edit forms.
+  // Guest profile and catalog item categories are single sources of truth:
+  // overlay both onto every sales invoice so profile or category edits immediately show up everywhere.
   const resolvedSalesInvoices = useMemo(
-    () => resolveInvoicesWithGuests(salesInvoices, guests),
-    [salesInvoices, guests]
+    () =>
+      resolveSalesInvoicesWithCatalog(
+        resolveInvoicesWithGuests(salesInvoices, guests),
+        categories,
+        items
+      ),
+    [salesInvoices, guests, categories, items]
   );
 
   // Edit / Print State
@@ -169,7 +174,6 @@ export default function App() {
       console.error('Error refreshing app data:', err);
     } finally {
       lastSyncRef.current = Date.now();
-      setLastSyncAt(lastSyncRef.current);
       setSyncOk(getSyncStatus().ok);
     }
   };
@@ -253,8 +257,9 @@ export default function App() {
       }
       return [...prev, saved];
     });
-    const updated = await fetchCategories();
+    const [updated, updatedItems] = await Promise.all([fetchCategories(), fetchItems()]);
     setCategories([...updated]);
+    setItems([...updatedItems]);
     return saved;
   };
 
@@ -268,8 +273,14 @@ export default function App() {
   // Handlers for Purchase Categories
   const handleSavePurchaseCategory = async (cat: Partial<Category>): Promise<Category> => {
     const saved = await savePurchaseCategory(cat);
-    const updated = await fetchPurchaseCategories();
+    const [updated, updatedItems, updatedPurchases] = await Promise.all([
+      fetchPurchaseCategories(),
+      fetchPurchaseItems(),
+      fetchPurchaseInvoices(),
+    ]);
     setPurchaseCategories([...updated]);
+    setPurchaseItems([...updatedItems]);
+    setPurchaseInvoices(updatedPurchases);
     return saved;
   };
 
@@ -292,8 +303,9 @@ export default function App() {
       }
       return [...prev, saved];
     });
-    const updated = await fetchItems();
+    const [updated, updatedSales] = await Promise.all([fetchItems(), fetchSalesInvoices()]);
     setItems([...updated]);
+    setSalesInvoices(updatedSales);
     return saved;
   };
 
@@ -307,8 +319,9 @@ export default function App() {
   // Handlers for Purchase Items
   const handleSavePurchaseItem = async (it: Partial<Item>): Promise<Item> => {
     const saved = await savePurchaseItem(it);
-    const updated = await fetchPurchaseItems();
+    const [updated, updatedPurchases] = await Promise.all([fetchPurchaseItems(), fetchPurchaseInvoices()]);
     setPurchaseItems([...updated]);
+    setPurchaseInvoices(updatedPurchases);
     return saved;
   };
 
@@ -656,7 +669,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col dir-rtl font-sans antialiased">
       
-      {/* App Header & Navigation with Real-Time Cheque Alarm Badge */}
+      {/* App Header & Navigation */}
       <Header
         activeTab={activeTab}
         setActiveTab={(tab) => {
@@ -667,6 +680,23 @@ export default function App() {
         settings={settings}
         cheques={cheques}
         onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
+      />
+
+      {/* Quick Access Shortcuts */}
+      <QuickAccessBar
+        activeTab={activeTab}
+        settings={settings}
+        cheques={cheques}
+        onNavigate={(tab, options) => {
+          if (options?.fresh) {
+            if (tab === 'new_sales_invoice') setEditingSalesInvoice(null);
+            if (tab === 'new_purchase_invoice') setEditingPurchaseInvoice(null);
+          } else {
+            if (tab !== 'new_sales_invoice') setEditingSalesInvoice(null);
+            if (tab !== 'new_purchase_invoice') setEditingPurchaseInvoice(null);
+          }
+          setActiveTab(tab);
+        }}
       />
 
       {/* Main App Content Views */}
@@ -899,26 +929,17 @@ export default function App() {
           />
         )}
 
-        {/* Version & data freshness */}
-        <div className="no-print max-w-7xl mx-auto px-4 pt-6 text-[11px] text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span>
-            نسخه برنامه:{' '}
-            {typeof __APP_BUILD__ !== 'undefined' && __APP_BUILD__
-              ? new Date(__APP_BUILD__).toLocaleString('fa-IR')
-              : 'توسعه'}
-          </span>
-          <span>
-            آخرین بروزرسانی داده: {lastSyncAt ? new Date(lastSyncAt).toLocaleTimeString('fa-IR') : '—'}
-          </span>
+        {/* Minimal sync alert & refresh */}
+        <div className="no-print max-w-7xl mx-auto px-4 pt-4 text-[11px] text-slate-400 flex flex-wrap items-center justify-end gap-3">
           {syncOk === false && (
             <span className="text-rose-600 font-bold">
-              ⚠ ارتباط با پایگاه داده برقرار نیست؛ اطلاعات از حافظه‌ی همین دستگاه نمایش داده می‌شود
+              حالت آفلاین (ذخیره روی دستگاه)
             </span>
           )}
           <button
             type="button"
             onClick={() => void refreshAllData()}
-            className="text-amber-800 font-bold underline cursor-pointer"
+            className="text-slate-500 hover:text-amber-800 font-bold cursor-pointer transition-colors"
           >
             بروزرسانی داده‌ها
           </button>

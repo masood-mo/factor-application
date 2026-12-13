@@ -468,43 +468,32 @@ export function InvestorPayoutsView({
     <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
       
       {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="w-10 h-10 rounded-2xl bg-amber-800 text-amber-200 flex items-center justify-center shadow-xs">
-              <Award className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="text-xl font-black text-amber-950">
-                مدیریت سرمایه‌گذاران و پرداخت سود
-              </h2>
-              <p className="text-xs text-amber-900/70 mt-0.5">
-                تعریف شرکا و سرمایه‌گذاران، میزان سهم، و صدور اسناد تسویه و پرداخت سود بر اساس مصوبه بودجه ({profitMetrics.approvedPercent}٪)
-              </p>
-            </div>
-          </div>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+          <Award className="w-5 h-5 text-amber-800" />
+          سود سرمایه‌گذاران ({profitMetrics.approvedPercent}٪)
+        </h2>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <button
             onClick={handleOpenNewInvestor}
-            className="flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+            className="flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4 text-amber-700" />
-            <span>معرفی سرمایه‌گذار جدید</span>
+            <span>سرمایه‌گذار جدید</span>
           </button>
 
           <button
             onClick={() => handleOpenNewPayout()}
             disabled={investors.length === 0}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               investors.length === 0
                 ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
                 : 'bg-amber-800 hover:bg-amber-900 text-white'
             }`}
           >
             <Plus className="w-4 h-4 text-amber-300" />
-            <span>ثبت پرداخت سود جدید</span>
+            <span>ثبت پرداخت سود</span>
           </button>
         </div>
       </div>
