@@ -85,7 +85,27 @@ import { ReportsView } from './components/ReportsView';
 import { InvoicePrintModal } from './components/InvoicePrintModal';
 import { PurchaseInvoicePrintModal } from './components/PurchaseInvoicePrintModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
+import { AboutView } from './components/AboutView';
+import { HelpModal } from './components/HelpModal';
+import { HelpSectionId } from './constants/helpContent';
 import { Loader2 } from 'lucide-react';
+
+const TAB_HELP_MAP: Partial<Record<ActiveTab, HelpSectionId>> = {
+  new_sales_invoice: 'sales_invoice_form',
+  sales_invoices_list: 'sales_invoices_list',
+  new_purchase_invoice: 'purchase_invoice_form',
+  purchase_invoices_list: 'purchase_invoices_list',
+  guests_list: 'guests',
+  guest_profiles: 'guests',
+  cheques_list: 'cheques',
+  wages_list: 'wages',
+  investor_payouts: 'investor_payouts',
+  budget_investor: 'budget',
+  items_catalog: 'catalog',
+  purchase_items_catalog: 'catalog',
+  reports: 'reports',
+  settings: 'settings'
+};
 
 export default function App() {
   const [loading, setLoading] = useState<boolean>(true);
@@ -132,6 +152,17 @@ export default function App() {
   const [printingSalesInvoice, setPrintingSalesInvoice] = useState<SalesInvoice | null>(null);
   const [printingPurchaseInvoice, setPrintingPurchaseInvoice] = useState<PurchaseInvoice | null>(null);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
+  const [helpModalState, setHelpModalState] = useState<{ isOpen: boolean; section: HelpSectionId }>({
+    isOpen: false,
+    section: 'sales_invoice_form'
+  });
+
+  const openHelp = (section?: HelpSectionId) => {
+    setHelpModalState({
+      isOpen: true,
+      section: section || TAB_HELP_MAP[activeTab] || 'sales_invoice_form'
+    });
+  };
 
   // Universal Data Loader / Refresher
   const refreshAllData = async () => {
@@ -679,6 +710,7 @@ export default function App() {
         settings={settings}
         cheques={cheques}
         onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
+        onOpenHelp={() => openHelp()}
       />
 
       {/* Quick Access Shortcuts */}
@@ -721,6 +753,7 @@ export default function App() {
                   }
                 : undefined
             }
+            onOpenHelp={openHelp}
           />
         )}
 
@@ -740,6 +773,7 @@ export default function App() {
               setEditingSalesInvoice(null);
               setActiveTab('new_sales_invoice');
             }}
+            onOpenHelp={openHelp}
           />
         )}
 
@@ -762,6 +796,7 @@ export default function App() {
                   }
                 : undefined
             }
+            onOpenHelp={openHelp}
           />
         )}
 
@@ -779,6 +814,7 @@ export default function App() {
               setEditingPurchaseInvoice(null);
               setActiveTab('new_purchase_invoice');
             }}
+            onOpenHelp={openHelp}
           />
         )}
 
@@ -800,6 +836,7 @@ export default function App() {
             }}
             onPrintInvoice={(inv) => setPrintingSalesInvoice(inv)}
             onIssueInvoiceForGuest={issueInvoiceForGuest}
+            onOpenHelp={openHelp}
           />
         )}
 
@@ -811,6 +848,7 @@ export default function App() {
             onSaveCheque={handleSaveCheque}
             onDeleteCheque={handleDeleteCheque}
             onUpdateChequeStatus={handleUpdateChequeStatus}
+            onOpenHelp={openHelp}
           />
         )}
 
@@ -823,6 +861,7 @@ export default function App() {
             onDeleteWagePayment={handleDeleteWagePayment}
             onSaveWageCategory={handleSaveWageCategory}
             onDeleteWageCategory={handleDeleteWageCategory}
+            onOpenHelp={openHelp}
           />
         )}
 
@@ -841,6 +880,7 @@ export default function App() {
             onDeleteInvestor={handleDeleteInvestor}
             onSaveInvestorPayout={handleSaveInvestorPayout}
             onDeleteInvestorPayout={handleDeleteInvestorPayout}
+            onOpenHelp={openHelp}
           />
         )}
 
@@ -859,6 +899,7 @@ export default function App() {
             investorPayouts={investorPayouts}
             investors={investors}
             onNavigateToPayouts={() => setActiveTab('investor_payouts')}
+            onOpenHelp={openHelp}
           />
         )}
 
@@ -885,6 +926,7 @@ export default function App() {
                 setItems([...its]);
               }
             }}
+            onOpenHelp={openHelp}
           />
         )}
 
@@ -902,6 +944,7 @@ export default function App() {
             onViewSalesInvoice={(inv) => setPrintingSalesInvoice(inv)}
             onViewPurchaseInvoice={(inv) => setPrintingPurchaseInvoice(inv)}
             onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
+            onOpenHelp={openHelp}
           />
         )}
 
@@ -912,6 +955,16 @@ export default function App() {
             purchaseCategories={purchaseCategories}
             wageCategories={wageCategories}
             onSaveSettings={handleSaveSettings}
+            onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
+            onOpenHelp={openHelp}
+          />
+        )}
+
+        {/* 12. About Application */}
+        {activeTab === 'about' && (
+          <AboutView
+            settings={settings}
+            onOpenHelp={openHelp}
             onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
           />
         )}
@@ -970,6 +1023,13 @@ export default function App() {
         isOpen={isBackupRestoreOpen}
         onClose={() => setIsBackupRestoreOpen(false)}
         onDataRestored={refreshAllData}
+      />
+
+      {/* Contextual Help Popup Modal */}
+      <HelpModal
+        isOpen={helpModalState.isOpen}
+        initialSection={helpModalState.section}
+        onClose={() => setHelpModalState((prev) => ({ ...prev, isOpen: false }))}
       />
     </div>
   );

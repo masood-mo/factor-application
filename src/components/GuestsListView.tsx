@@ -36,6 +36,8 @@ import {
   toPersianDigits
 } from '../utils/persianDate';
 import { PersianDatePicker } from './PersianDatePicker';
+import { HelpButton } from './HelpButton';
+import { HelpSectionId } from '../constants/helpContent';
 
 interface GuestsListViewProps {
   guests: Guest[];
@@ -50,6 +52,7 @@ interface GuestsListViewProps {
   onIssueInvoiceForGuest: (guest: Guest) => void;
   onOpenInvoice?: (invoice: SalesInvoice) => void;
   onPrintInvoice?: (invoice: SalesInvoice) => void;
+  onOpenHelp?: (section: HelpSectionId) => void;
 }
 
 type SortKey = 'date' | 'name' | 'total' | 'debt';
@@ -122,7 +125,8 @@ export function GuestsListView({
   onRecordWalletTransaction,
   onIssueInvoiceForGuest,
   onOpenInvoice,
-  onPrintInvoice
+  onPrintInvoice,
+  onOpenHelp
 }: GuestsListViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [jobFilter, setJobFilter] = useState('');
@@ -672,6 +676,7 @@ export function GuestsListView({
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <HelpButton section="guests" onOpenHelp={onOpenHelp} />
               <button
                 type="button"
                 onClick={() => setSelectedGuestForWallet(g)}
@@ -972,10 +977,13 @@ export function GuestsListView({
     <div className="max-w-7xl mx-auto py-5 px-3 sm:px-6 flex flex-col gap-4">
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
-          <Users className="w-5 h-5 text-amber-800" />
-          {customerTitle}‌ها
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+            <Users className="w-5 h-5 text-amber-800" />
+            {customerTitle}‌ها
+          </h2>
+          <HelpButton section="guests" onOpenHelp={onOpenHelp} />
+        </div>
 
         <button
           type="button"

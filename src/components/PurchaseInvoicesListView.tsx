@@ -20,6 +20,10 @@ import {
   ArrowUpDown
 } from 'lucide-react';
 import { getInvoiceUrl } from '../utils/invoiceUrl';
+import { HelpButton } from './HelpButton';
+import { HelpSectionId } from '../constants/helpContent';
+
+type PurchaseSortKey = 'serialNumber' | 'date' | 'vendorName' | 'totalAmount' | 'totalPaid' | 'paid';
 
 interface PurchaseInvoicesListViewProps {
   invoices: PurchaseInvoice[];
@@ -27,6 +31,7 @@ interface PurchaseInvoicesListViewProps {
   onTogglePaid: (id: string, paid: boolean) => Promise<void>;
   onDeleteInvoice: (id: string) => Promise<void>;
   onAddNewInvoice: () => void;
+  onOpenHelp?: (section: HelpSectionId) => void;
 }
 
 export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> = ({
@@ -35,15 +40,16 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
   onTogglePaid,
   onDeleteInvoice,
   onAddNewInvoice,
+  onOpenHelp,
 }) => {
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PAID' | 'UNPAID'>('ALL');
-  const [sortKey, setSortKey] = useState<'date' | 'vendorName' | 'paid'>('date');
+  const [sortKey, setSortKey] = useState<PurchaseSortKey>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
 
-  const handleSort = (key: 'date' | 'vendorName' | 'paid') => {
+  const handleSort = (key: PurchaseSortKey) => {
     if (sortKey === key) {
       setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
     } else {
@@ -52,7 +58,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
     }
   };
 
-  const renderSortIcon = (key: 'date' | 'vendorName' | 'paid') => {
+  const renderSortIcon = (key: PurchaseSortKey) => {
     if (sortKey !== key) return <ArrowUpDown className="w-3 h-3 text-slate-400 shrink-0" />;
     return sortDir === 'desc' ? (
       <ArrowDown className="w-3 h-3 text-emerald-700 shrink-0" />
@@ -78,17 +84,23 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
     const factor = sortDir === 'asc' ? 1 : -1;
     return [...filtered].sort((a, b) => {
       let cmp = 0;
-      if (sortKey === 'date') {
+      if (sortKey === 'serialNumber') {
+        cmp = (a.serialNumber || '').localeCompare(b.serialNumber || '', 'en', { numeric: true, sensitivity: 'base' });
+      } else if (sortKey === 'date') {
         const da = normalizeDate(a.date) || a.date || '';
         const db = normalizeDate(b.date) || b.date || '';
         cmp = da.localeCompare(db);
       } else if (sortKey === 'vendorName') {
         cmp = (a.vendorName || '').localeCompare(b.vendorName || '', 'fa');
+      } else if (sortKey === 'totalAmount') {
+        cmp = (Number(a.totalAmount) || 0) - (Number(b.totalAmount) || 0);
+      } else if (sortKey === 'totalPaid') {
+        cmp = (Number(a.totalPaid) || 0) - (Number(b.totalPaid) || 0);
       } else if (sortKey === 'paid') {
         cmp = (a.paid ? 1 : 0) - (b.paid ? 1 : 0);
       }
       if (cmp !== 0) return cmp * factor;
-      return (b.serialNumber || '').localeCompare(a.serialNumber || '');
+      return (b.serialNumber || '').localeCompare(a.serialNumber || '', 'en', { numeric: true, sensitivity: 'base' });
     });
   }, [invoices, startDate, endDate, searchQuery, statusFilter, sortKey, sortDir]);
 
@@ -99,10 +111,13 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
       
       {/* Top Header */}
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
-          <ShoppingBag className="w-5 h-5 text-emerald-700" />
-          فاکتورهای خرید
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+            <ShoppingBag className="w-5 h-5 text-emerald-700" />
+            فاکتورهای خرید
+          </h2>
+          <HelpButton section="purchase_invoices_list" onOpenHelp={onOpenHelp} />
+        </div>
 
         <button
           onClick={onAddNewInvoice}
@@ -186,13 +201,54 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
         </div>
       </div>
 
+      {/* Mobile Sort Strip */}
+      <div className="flex md:hidden flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-bold text-slate-400 pl-1">مرتب‌سازی:</span>
+        {(
+          [
+            { key: 'serialNumber', label: 'شماره ردیف' },
+            { key: 'date', label: 'تاریخ' },
+            { key: 'vendorName', label: 'فروشنده' },
+            { key: 'totalAmount', label: 'جمع کل' },
+            { key: 'totalPaid', label: 'پرداخت شده' },
+            { key: 'paid', label: 'وضعیت' }
+          ] as const
+        ).map((col) => {
+          const active = sortKey === col.key;
+          return (
+            <button
+              key={col.key}
+              type="button"
+              onClick={() => handleSort(col.key)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                active
+                  ? 'bg-emerald-800 text-white border-emerald-800'
+                  : 'bg-white text-slate-600 border-slate-200'
+              }`}
+            >
+              <span>{col.label}</span>
+              {active && (sortDir === 'desc' ? <ArrowDown className="w-3 h-3 text-emerald-200" /> : <ArrowUp className="w-3 h-3 text-emerald-200" />)}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-right text-xs">
             <thead className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold uppercase">
               <tr>
-                <th className="px-3 py-3 text-center">شماره ردیف</th>
+                <th className="px-3 py-3 text-center">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('serialNumber')}
+                    className="inline-flex items-center gap-1 hover:text-emerald-800 transition-colors cursor-pointer font-bold"
+                  >
+                    <span>شماره ردیف</span>
+                    {renderSortIcon('serialNumber')}
+                  </button>
+                </th>
                 <th className="px-3 py-3">
                   <button
                     type="button"
@@ -214,9 +270,27 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                   </button>
                 </th>
                 <th className="px-3 py-3">تعداد اقلام</th>
-                <th className="px-3 py-3">جمع کل خرید (تومان)</th>
+                <th className="px-3 py-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('totalAmount')}
+                    className="inline-flex items-center gap-1 hover:text-emerald-800 transition-colors cursor-pointer font-bold"
+                  >
+                    <span>جمع کل خرید (تومان)</span>
+                    {renderSortIcon('totalAmount')}
+                  </button>
+                </th>
                 <th className="px-3 py-3">تخفیف</th>
-                <th className="px-3 py-3 font-extrabold text-emerald-900">مبلغ پرداخت شده</th>
+                <th className="px-3 py-3 font-extrabold text-emerald-900">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('totalPaid')}
+                    className="inline-flex items-center gap-1 hover:text-emerald-800 transition-colors cursor-pointer font-extrabold"
+                  >
+                    <span>مبلغ پرداخت شده</span>
+                    {renderSortIcon('totalPaid')}
+                  </button>
+                </th>
                 <th className="px-3 py-3 text-center">
                   <button
                     type="button"

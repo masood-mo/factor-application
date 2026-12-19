@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Category, Item, LodgeSettings } from '../types';
 import { formatPersianPrice } from '../utils/numberToWords';
 import { FolderPlus, PackagePlus, Search, Edit3, Trash2, Folder, Tag, Plus, Check, X, Filter, RefreshCw, Loader2 } from 'lucide-react';
+import { HelpButton } from './HelpButton';
+import { HelpSectionId } from '../constants/helpContent';
 
 interface ItemsCatalogViewProps {
   catalogType?: 'SALES' | 'PURCHASE';
@@ -14,6 +16,7 @@ interface ItemsCatalogViewProps {
   onSaveItem: (item: Partial<Item>) => Promise<Item>;
   onDeleteItem: (id: string) => Promise<void>;
   onRefresh?: () => Promise<void>;
+  onOpenHelp?: (section: HelpSectionId) => void;
 }
 
 export const ItemsCatalogView: React.FC<ItemsCatalogViewProps> = ({
@@ -27,6 +30,7 @@ export const ItemsCatalogView: React.FC<ItemsCatalogViewProps> = ({
   onSaveItem,
   onDeleteItem,
   onRefresh,
+  onOpenHelp,
 }) => {
   const isPurchase = catalogType === 'PURCHASE';
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
@@ -180,6 +184,7 @@ export const ItemsCatalogView: React.FC<ItemsCatalogViewProps> = ({
             <Tag className={`w-5 h-5 ${isPurchase ? 'text-emerald-600' : 'text-amber-600'}`} />
             {isPurchase ? 'کالا و خدمات خرید' : 'کالا و خدمات فروش'}
           </h2>
+          <HelpButton section="catalog" onOpenHelp={onOpenHelp} />
 
           {onSwitchCatalogType && (
             <div className="flex items-center gap-1 p-1 bg-slate-200/80 rounded-xl border border-slate-300/80">

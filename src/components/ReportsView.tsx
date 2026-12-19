@@ -56,6 +56,8 @@ import {
 } from 'lucide-react';
 import { getInvoiceUrl, openInvoiceInNewTab } from '../utils/invoiceUrl';
 import { downloadDatabaseBackup } from '../services/backupService';
+import { HelpButton } from './HelpButton';
+import { HelpSectionId } from '../constants/helpContent';
 
 interface ReportsViewProps {
   salesInvoices: SalesInvoice[];
@@ -69,6 +71,7 @@ interface ReportsViewProps {
   onViewSalesInvoice?: (invoice: SalesInvoice) => void;
   onViewPurchaseInvoice?: (invoice: PurchaseInvoice) => void;
   onOpenBackupRestore?: () => void;
+  onOpenHelp?: (section: HelpSectionId) => void;
 }
 
 type ReportTabId =
@@ -93,6 +96,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   onViewSalesInvoice,
   onViewPurchaseInvoice,
   onOpenBackupRestore,
+  onOpenHelp,
 }) => {
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
@@ -949,10 +953,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
       {/* Title */}
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
-          <BarChart3 className="w-5 h-5 text-amber-800" />
-          گزارش‌های مالی
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-amber-800" />
+            گزارش‌های مالی
+          </h2>
+          <HelpButton section="reports" onOpenHelp={onOpenHelp} />
+        </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <button

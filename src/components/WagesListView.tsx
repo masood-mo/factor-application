@@ -20,6 +20,8 @@ import { WageCategory, WagePayment } from '../types';
 import { sumWagesByCategory, wagePercentageOf } from '../utils/wageBudget';
 import { formatPersianPrice, getCurrentJalaliDate, formatPersianDate } from '../utils/persianDate';
 import { PersianDatePicker } from './PersianDatePicker';
+import { HelpButton } from './HelpButton';
+import { HelpSectionId } from '../constants/helpContent';
 
 interface WagesListViewProps {
   wagePayments: WagePayment[];
@@ -28,6 +30,7 @@ interface WagesListViewProps {
   onDeleteWagePayment: (id: string) => Promise<void>;
   onSaveWageCategory?: (cat: Partial<WageCategory>) => Promise<WageCategory>;
   onDeleteWageCategory?: (id: string) => Promise<void>;
+  onOpenHelp?: (section: HelpSectionId) => void;
 }
 
 // Suggested starting point shown when no category exists yet
@@ -43,7 +46,8 @@ export function WagesListView({
   onSaveWagePayment,
   onDeleteWagePayment,
   onSaveWageCategory,
-  onDeleteWageCategory
+  onDeleteWageCategory,
+  onOpenHelp
 }: WagesListViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL'); // ALL | NONE | category id
@@ -188,10 +192,13 @@ export function WagesListView({
       
       {/* Top Header */}
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
-          <Banknote className="w-5 h-5 text-amber-800" />
-          حقوق و دستمزد
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+            <Banknote className="w-5 h-5 text-amber-800" />
+            حقوق و دستمزد
+          </h2>
+          <HelpButton section="wages" onOpenHelp={onOpenHelp} />
+        </div>
 
         <button
           onClick={handleOpenNewWage}

@@ -24,6 +24,10 @@ import {
   ArrowUpDown
 } from 'lucide-react';
 import { getInvoiceUrl } from '../utils/invoiceUrl';
+import { HelpButton } from './HelpButton';
+import { HelpSectionId } from '../constants/helpContent';
+
+type SalesSortKey = 'serialNumber' | 'date' | 'guestName' | 'invoiceKind' | 'totalPayable' | 'status';
 
 interface SalesInvoicesListViewProps {
   invoices: SalesInvoice[];
@@ -33,6 +37,7 @@ interface SalesInvoicesListViewProps {
   onTogglePaid: (id: string, paid: boolean) => Promise<void>;
   onDeleteInvoice: (id: string) => Promise<void>;
   onAddNewInvoice: () => void;
+  onOpenHelp?: (section: HelpSectionId) => void;
 }
 
 export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
@@ -43,15 +48,16 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
   onTogglePaid,
   onDeleteInvoice,
   onAddNewInvoice,
+  onOpenHelp,
 }) => {
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'FINAL' | 'PROFORMA' | 'PAID' | 'UNPAID'>('ALL');
-  const [sortKey, setSortKey] = useState<'date' | 'guestName' | 'invoiceKind' | 'status'>('date');
+  const [sortKey, setSortKey] = useState<SalesSortKey>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
 
-  const handleSort = (key: 'date' | 'guestName' | 'invoiceKind' | 'status') => {
+  const handleSort = (key: SalesSortKey) => {
     if (sortKey === key) {
       setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
     } else {
@@ -60,7 +66,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
     }
   };
 
-  const renderSortIcon = (key: 'date' | 'guestName' | 'invoiceKind' | 'status') => {
+  const renderSortIcon = (key: SalesSortKey) => {
     if (sortKey !== key) return <ArrowUpDown className="w-3 h-3 text-slate-400 shrink-0" />;
     return sortDir === 'desc' ? (
       <ArrowDown className="w-3 h-3 text-amber-300 shrink-0" />
@@ -113,7 +119,9 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
     const factor = sortDir === 'asc' ? 1 : -1;
     return [...filtered].sort((a, b) => {
       let cmp = 0;
-      if (sortKey === 'date') {
+      if (sortKey === 'serialNumber') {
+        cmp = (a.serialNumber || '').localeCompare(b.serialNumber || '', 'en', { numeric: true, sensitivity: 'base' });
+      } else if (sortKey === 'date') {
         const da = normalizeDate(a.date) || a.date || '';
         const db = normalizeDate(b.date) || b.date || '';
         cmp = da.localeCompare(db);
@@ -123,6 +131,8 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
         const ka = a.status === 'PROFORMA' || a.invoiceKind === 'PROFORMA' ? 0 : 1;
         const kb = b.status === 'PROFORMA' || b.invoiceKind === 'PROFORMA' ? 0 : 1;
         cmp = ka - kb;
+      } else if (sortKey === 'totalPayable') {
+        cmp = (Number(a.totalPayable) || 0) - (Number(b.totalPayable) || 0);
       } else if (sortKey === 'status') {
         const sa = isInvoiceSettled(a) ? 1 : 0;
         const sb = isInvoiceSettled(b) ? 1 : 0;
@@ -132,7 +142,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
         }
       }
       if (cmp !== 0) return cmp * factor;
-      return (b.serialNumber || '').localeCompare(a.serialNumber || '');
+      return (b.serialNumber || '').localeCompare(a.serialNumber || '', 'en', { numeric: true, sensitivity: 'base' });
     });
   }, [invoices, startDate, endDate, searchQuery, statusFilter, sortKey, sortDir]);
 
@@ -143,10 +153,13 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
       
       {/* Top Header */}
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
-          <FileText className="w-5 h-5 text-amber-800" />
-          فاکتورهای فروش
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+            <FileText className="w-5 h-5 text-amber-800" />
+            فاکتورهای فروش
+          </h2>
+          <HelpButton section="sales_invoices_list" onOpenHelp={onOpenHelp} />
+        </div>
 
         <button
           onClick={onAddNewInvoice}
@@ -237,9 +250,11 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
         <span className="text-[11px] font-bold text-slate-400 pl-1">مرتب‌سازی:</span>
         {(
           [
+            { key: 'serialNumber', label: 'شماره سند' },
             { key: 'date', label: 'تاریخ' },
             { key: 'guestName', label: `نام ${customerTitle}` },
             { key: 'invoiceKind', label: 'نوع فاکتور' },
+            { key: 'totalPayable', label: 'مبلغ نهایی' },
             { key: 'status', label: 'وضعیت تسویه' }
           ] as const
         ).map((col) => {
@@ -268,7 +283,16 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
           <table className="block md:table w-full text-right text-xs">
             <thead className="hidden md:table-header-group bg-slate-900 text-white">
               <tr>
-                <th className="px-3 py-3 text-center">شماره سند</th>
+                <th className="px-3 py-3 text-center">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('serialNumber')}
+                    className="inline-flex items-center gap-1 hover:text-amber-300 transition-colors cursor-pointer font-bold"
+                  >
+                    <span>شماره سند</span>
+                    {renderSortIcon('serialNumber')}
+                  </button>
+                </th>
                 <th className="px-3 py-3">
                   <button
                     type="button"
@@ -300,7 +324,16 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                   </button>
                 </th>
                 <th className="px-3 py-3">جمع اقلام</th>
-                <th className="px-3 py-3">مبلغ نهایی</th>
+                <th className="px-3 py-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('totalPayable')}
+                    className="inline-flex items-center gap-1 hover:text-amber-300 transition-colors cursor-pointer font-bold"
+                  >
+                    <span>مبلغ نهایی</span>
+                    {renderSortIcon('totalPayable')}
+                  </button>
+                </th>
                 <th className="px-3 py-3 text-center">
                   <button
                     type="button"

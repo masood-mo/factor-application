@@ -19,6 +19,8 @@ import {
 import { Cheque, LodgeSettings } from '../types';
 import { formatPersianPrice, getCurrentJalaliDate, getChequeAlarmStatus, formatPersianDate } from '../utils/persianDate';
 import { PersianDatePicker } from './PersianDatePicker';
+import { HelpButton } from './HelpButton';
+import { HelpSectionId } from '../constants/helpContent';
 
 interface ChequesListViewProps {
   cheques: Cheque[];
@@ -26,6 +28,7 @@ interface ChequesListViewProps {
   onSaveCheque: (cheque: Partial<Cheque>) => Promise<Cheque>;
   onDeleteCheque: (id: string) => Promise<void>;
   onUpdateChequeStatus: (id: string, status: 'PENDING' | 'CLEARED' | 'BOUNCED', clearanceDate?: string) => Promise<void>;
+  onOpenHelp?: (section: HelpSectionId) => void;
 }
 
 export function ChequesListView({
@@ -33,7 +36,8 @@ export function ChequesListView({
   settings,
   onSaveCheque,
   onDeleteCheque,
-  onUpdateChequeStatus
+  onUpdateChequeStatus,
+  onOpenHelp
 }: ChequesListViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'RECEIVABLE' | 'PAYABLE'>('ALL');
@@ -104,10 +108,13 @@ export function ChequesListView({
       
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
-          <CreditCard className="w-5 h-5 text-amber-800" />
-          مدیریت چک‌ها
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+            <CreditCard className="w-5 h-5 text-amber-800" />
+            مدیریت چک‌ها
+          </h2>
+          <HelpButton section="cheques" onOpenHelp={onOpenHelp} />
+        </div>
 
         <div className="flex items-center gap-2">
           <button

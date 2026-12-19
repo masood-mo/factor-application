@@ -40,6 +40,8 @@ import {
 } from '../utils/persianDate';
 import { PersianDatePicker } from './PersianDatePicker';
 import { resolveSalesCategory } from './BudgetAndInvestorView';
+import { HelpButton } from './HelpButton';
+import { HelpSectionId } from '../constants/helpContent';
 
 interface InvestorPayoutsViewProps {
   investors: Investor[];
@@ -54,6 +56,7 @@ interface InvestorPayoutsViewProps {
   onDeleteInvestor: (id: string) => Promise<void>;
   onSaveInvestorPayout: (payout: Partial<InvestorPayout>) => Promise<InvestorPayout>;
   onDeleteInvestorPayout: (id: string) => Promise<void>;
+  onOpenHelp?: (section: HelpSectionId) => void;
 }
 
 export function InvestorPayoutsView({
@@ -68,7 +71,8 @@ export function InvestorPayoutsView({
   onSaveInvestor,
   onDeleteInvestor,
   onSaveInvestorPayout,
-  onDeleteInvestorPayout
+  onDeleteInvestorPayout,
+  onOpenHelp
 }: InvestorPayoutsViewProps) {
   // Navigation sub-tabs or search
   const [searchPayoutQuery, setSearchPayoutQuery] = useState('');
@@ -469,10 +473,13 @@ export function InvestorPayoutsView({
       
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
-          <Award className="w-5 h-5 text-amber-800" />
-          سود سرمایه‌گذاران ({profitMetrics.approvedPercent}٪)
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+            <Award className="w-5 h-5 text-amber-800" />
+            سود سرمایه‌گذاران ({profitMetrics.approvedPercent}٪)
+          </h2>
+          <HelpButton section="investor_payouts" onOpenHelp={onOpenHelp} />
+        </div>
 
         <div className="flex items-center gap-2">
           <button

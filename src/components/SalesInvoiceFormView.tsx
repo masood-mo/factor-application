@@ -13,6 +13,8 @@ import { PersianDatePicker } from './PersianDatePicker';
 import { numberToWordsPersian, formatPersianPrice } from '../utils/numberToWords';
 import { VoiceInvoiceModal } from './VoiceInvoiceModal';
 import { findCatalogItem, resolveCatalogCategoryForSalesItem } from '../utils/categorySync';
+import { HelpButton } from './HelpButton';
+import { HelpSectionId } from '../constants/helpContent';
 import {
   FileText,
   Plus,
@@ -52,6 +54,7 @@ interface SalesInvoiceFormViewProps {
   onPrintInvoice?: (invoice: SalesInvoice) => void;
   onCancelEdit?: () => void;
   onNavigateToList?: () => void;
+  onOpenHelp?: (section: HelpSectionId) => void;
 }
 
 export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
@@ -66,6 +69,7 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
   onPrintInvoice,
   onCancelEdit,
   onNavigateToList,
+  onOpenHelp,
 }) => {
   const customerTitle = settings.customerTitle || 'مهمان';
 
@@ -777,6 +781,7 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
 
             {/* Header Action Buttons */}
             <div className="flex items-center gap-2">
+              <HelpButton section="sales_invoice_form" onOpenHelp={onOpenHelp} variant="dark" />
               <button
                 type="button"
                 onClick={() => setIsVoiceModalOpen(true)}

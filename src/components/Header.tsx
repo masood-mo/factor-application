@@ -23,9 +23,12 @@ import {
   TrendingUp,
   FolderOpen,
   Award,
-  Database
+  Database,
+  Info,
+  HelpCircle
 } from 'lucide-react';
 import { getChequeAlarmStatus, formatPersianDate, getCurrentJalaliDate } from '../utils/persianDate';
+import { APP_INFO } from '../constants/appInfo';
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -33,6 +36,7 @@ interface HeaderProps {
   settings: LodgeSettings;
   cheques?: Cheque[];
   onOpenBackupRestore?: () => void;
+  onOpenHelp?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -40,7 +44,8 @@ export const Header: React.FC<HeaderProps> = ({
   setActiveTab,
   settings,
   cheques = [],
-  onOpenBackupRestore
+  onOpenBackupRestore,
+  onOpenHelp
 }) => {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isInstallable, setIsInstallable] = useState<boolean>(false);
@@ -197,6 +202,16 @@ export const Header: React.FC<HeaderProps> = ({
           label: 'پشتیبان‌گیری و بازیابی',
           icon: Database,
           highlight: true
+        },
+        {
+          id: 'help_modal' as any,
+          label: 'راهنمای برنامه',
+          icon: HelpCircle
+        },
+        {
+          id: 'about' as ActiveTab,
+          label: 'معرفی برنامه',
+          icon: Info
         }
       ]
     }
@@ -213,6 +228,12 @@ export const Header: React.FC<HeaderProps> = ({
   const handleSelectTab = (tab: ActiveTab | string) => {
     if (tab === 'backup_restore') {
       if (onOpenBackupRestore) onOpenBackupRestore();
+      setOpenDropdown(null);
+      setMobileMenuOpen(false);
+      return;
+    }
+    if (tab === 'help_modal') {
+      if (onOpenHelp) onOpenHelp();
       setOpenDropdown(null);
       setMobileMenuOpen(false);
       return;
@@ -352,10 +373,19 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               )}
 
-              {/* Jalali Date Badge */}
+              {/* Jalali Date & Version Badge */}
               <div className="hidden lg:flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-700 whitespace-nowrap shrink-0">
                 <Calendar className="w-3.5 h-3.5 text-amber-800" />
                 <span>{formatPersianDate(getCurrentJalaliDate())}</span>
+                <span className="h-3.5 w-px bg-slate-200 mx-0.5" />
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('about')}
+                  className="text-[11px] font-mono font-bold text-amber-900 hover:text-amber-700 transition-colors cursor-pointer dir-ltr"
+                  title="معرفی برنامه و مشخصات نسخه"
+                >
+                  v{APP_INFO.version}
+                </button>
               </div>
 
               {/* Database Backup & Restore */}
@@ -403,9 +433,19 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="md:hidden bg-slate-50 border-b border-amber-900/20 px-3 pt-3 pb-6 max-h-[80vh] overflow-y-auto shadow-2xl animate-in slide-in-from-top duration-200">
             <div className="flex items-center justify-between px-1 pb-2 mb-2 border-b border-slate-200">
               <span className="text-xs font-bold text-slate-500">منوی بخش‌های نرم‌افزار</span>
-              <span className="text-[11px] font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded-md">
-                {formatPersianDate(getCurrentJalaliDate())}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded-md">
+                  {formatPersianDate(getCurrentJalaliDate())}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('about')}
+                  className="text-[11px] font-mono font-bold text-slate-700 bg-slate-200/80 px-1.5 py-0.5 rounded-md dir-ltr cursor-pointer"
+                  title="معرفی برنامه"
+                >
+                  v{APP_INFO.version}
+                </button>
+              </div>
             </div>
 
             <div className="space-y-3">
@@ -539,7 +579,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all cursor-pointer ${
-              mobileMenuOpen || activeTab === 'guest_profiles' || activeTab === 'guests_list' || activeTab === 'items_catalog' || activeTab === 'reports' || activeTab === 'settings'
+              mobileMenuOpen || activeTab === 'guest_profiles' || activeTab === 'guests_list' || activeTab === 'items_catalog' || activeTab === 'reports' || activeTab === 'settings' || activeTab === 'about'
                 ? 'text-amber-800 font-black'
                 : 'text-slate-500 hover:text-slate-800'
             }`}

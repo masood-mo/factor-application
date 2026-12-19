@@ -27,6 +27,8 @@ import {
   UploadCloud
 } from 'lucide-react';
 import { downloadDatabaseBackup } from '../services/backupService';
+import { HelpButton } from './HelpButton';
+import { HelpSectionId } from '../constants/helpContent';
 
 interface SettingsViewProps {
   settings: LodgeSettings;
@@ -34,6 +36,7 @@ interface SettingsViewProps {
   wageCategories?: WageCategory[];
   onSaveSettings: (settings: LodgeSettings) => Promise<void>;
   onOpenBackupRestore?: () => void;
+  onOpenHelp?: (section: HelpSectionId) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -41,7 +44,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   purchaseCategories,
   wageCategories = [],
   onSaveSettings,
-  onOpenBackupRestore
+  onOpenBackupRestore,
+  onOpenHelp
 }) => {
   const initialBudgetRows = (() => {
     const existing = settings.budgetRows || [];
@@ -222,10 +226,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   return (
     <div className="max-w-5xl mx-auto py-6 px-4 sm:px-6">
       <div className="flex items-center justify-between gap-3 mb-5">
-        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
-          <Building2 className="w-5 h-5 text-amber-800" />
-          تنظیمات اقامتگاه
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+            <Building2 className="w-5 h-5 text-amber-800" />
+            تنظیمات اقامتگاه
+          </h2>
+          <HelpButton section="settings" onOpenHelp={onOpenHelp} />
+        </div>
         {successMessage && (
           <div className="flex items-center gap-1.5 bg-emerald-50 text-emerald-800 px-3 py-1.5 rounded-xl text-xs font-bold border border-emerald-300">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />

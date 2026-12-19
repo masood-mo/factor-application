@@ -286,4 +286,5 @@ export type ActiveTab =
   | 'investor_payouts'
   | 'budget_investor'
   | 'reports' 
-  | 'settings';
+  | 'settings'
+  | 'about';

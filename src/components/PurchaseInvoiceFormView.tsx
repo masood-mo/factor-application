@@ -4,6 +4,8 @@ import { getCurrentJalaliDate, normalizePersianText } from '../utils/persianDate
 import { savePurchaseItem } from '../services/dbService';
 import { PersianDatePicker } from './PersianDatePicker';
 import { formatPersianPrice } from '../utils/numberToWords';
+import { HelpButton } from './HelpButton';
+import { HelpSectionId } from '../constants/helpContent';
 import { ShoppingBag, Plus, Trash2, Save, CheckCircle2, Clock, Building2, Store, FileText, AlertCircle, X, Search, ArrowRight, UserCheck, Check } from 'lucide-react';
 
 export function detectPurchaseCategory(
@@ -82,6 +84,7 @@ interface PurchaseInvoiceFormViewProps {
   onAutoCreatePurchaseItem?: (item: Partial<Item>) => Promise<Item>;
   onNavigateToList?: () => void;
   onCancelEdit?: () => void;
+  onOpenHelp?: (section: HelpSectionId) => void;
 }
 
 export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = ({
@@ -94,6 +97,7 @@ export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = (
   onAutoCreatePurchaseItem,
   onNavigateToList,
   onCancelEdit,
+  onOpenHelp,
 }) => {
   const [currentInvoiceId, setCurrentInvoiceId] = useState<string | undefined>(invoiceToEdit?.id);
   const [serialNumber, setSerialNumber] = useState<string>(
@@ -485,6 +489,7 @@ export const PurchaseInvoiceFormView: React.FC<PurchaseInvoiceFormViewProps> = (
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-xs">
+              <HelpButton section="purchase_invoice_form" onOpenHelp={onOpenHelp} variant="dark" />
               <div className="bg-emerald-850 bg-emerald-950/60 px-3 py-1.5 rounded-xl border border-emerald-800 flex items-center gap-2">
                 <span className="text-emerald-300">شماره ردیف خرید:</span>
                 <input

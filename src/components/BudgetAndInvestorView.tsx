@@ -43,6 +43,8 @@ import {
   normalizePersianText
 } from '../utils/persianDate';
 import { PersianDatePicker } from './PersianDatePicker';
+import { HelpButton } from './HelpButton';
+import { HelpSectionId } from '../constants/helpContent';
 
 export function resolvePurchaseCategory(
   item: PurchaseInvoiceItem,
@@ -160,6 +162,7 @@ interface BudgetAndInvestorViewProps {
   investors?: Investor[];
   settings: LodgeSettings;
   onNavigateToPayouts?: () => void;
+  onOpenHelp?: (section: HelpSectionId) => void;
 }
 
 export function BudgetAndInvestorView({
@@ -174,7 +177,8 @@ export function BudgetAndInvestorView({
   investorPayouts = [],
   investors = [],
   settings,
-  onNavigateToPayouts
+  onNavigateToPayouts,
+  onOpenHelp
 }: BudgetAndInvestorViewProps) {
   // Date Range State
   const [dateFilterMode, setDateFilterMode] = useState<'THIS_MONTH' | 'THIS_YEAR' | 'CUSTOM'>('THIS_MONTH');
@@ -465,10 +469,13 @@ export function BudgetAndInvestorView({
       
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
-          <Calculator className="w-5 h-5 text-amber-800" />
-          بودجه مصوب
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+            <Calculator className="w-5 h-5 text-amber-800" />
+            بودجه مصوب
+          </h2>
+          <HelpButton section="budget" onOpenHelp={onOpenHelp} />
+        </div>
 
         {/* Date Filter Quick Presets */}
         <div className="flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-amber-900/15 shadow-xs">
