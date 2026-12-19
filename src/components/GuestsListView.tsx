@@ -1,60 +1,128 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Users,
-  Search,
-  Plus,
-  Phone,
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  Banknote,
+  BedDouble,
   Briefcase,
-  MapPin,
-  Wallet,
-  FileText,
-  Edit2,
-  Trash2,
-  Tag,
-  Clock,
-  ArrowUpRight,
-  ArrowDownLeft,
-  X,
+  CalendarDays,
   Check,
-  CreditCard,
+  Edit2,
   ExternalLink,
-  RotateCcw
+  FileText,
+  MapPin,
+  Phone,
+  Plus,
+  PlusCircle,
+  Printer,
+  RotateCcw,
+  Search,
+  Trash2,
+  Users,
+  UtensilsCrossed,
+  Wallet,
+  X
 } from 'lucide-react';
-import { Guest, SalesInvoice, WalletTransaction } from '../types';
-import { isInvoiceSettled, remainingOf } from '../utils/payments';
-import { PersianDatePicker } from './PersianDatePicker';
-import { isProformaInvoice } from '../utils/guestSync';
+import { Category, Guest, Item, SalesInvoice, WalletTransaction } from '../types';
+import { buildGuestSummary, GuestSummary } from '../utils/guestSummary';
+import { getInvoiceUrl, openInvoiceInNewTab } from '../utils/invoiceUrl';
 import {
+  formatPersianDate,
   formatPersianPrice,
   getCurrentJalaliDate,
-  formatPersianDate,
   normalizePersianText,
-  toEnglishDigits
+  toEnglishDigits,
+  toPersianDigits
 } from '../utils/persianDate';
-import { getInvoiceUrl, openInvoiceInNewTab } from '../utils/invoiceUrl';
+import { PersianDatePicker } from './PersianDatePicker';
 
 interface GuestsListViewProps {
   guests: Guest[];
   salesInvoices: SalesInvoice[];
   walletTransactions: WalletTransaction[];
+  categories: Category[];
+  items: Item[];
   customerTitle: string;
   onSaveGuest: (guest: Partial<Guest>) => Promise<Guest>;
   onDeleteGuest: (id: string) => Promise<void>;
   onRecordWalletTransaction: (tx: Partial<WalletTransaction>) => Promise<WalletTransaction>;
   onIssueInvoiceForGuest: (guest: Guest) => void;
-  onViewInvoice?: (invoice: SalesInvoice) => void;
+  onOpenInvoice?: (invoice: SalesInvoice) => void;
+  onPrintInvoice?: (invoice: SalesInvoice) => void;
+}
+
+type SortKey = 'date' | 'name' | 'total' | 'debt';
+type SortDir = 'desc' | 'asc';
+
+const toman = (n: number) => `${formatPersianPrice(n)} تومان`;
+
+const FIRST_ARRIVAL_HINT: Record<GuestSummary['firstArrivalSource'], string> = {
+  profile: '',
+  invoice: 'از روی اولین فاکتور',
+  registered: 'از روی تاریخ ثبت در سیستم',
+  '': ''
+};
+
+const WALLET_TYPE_LABEL: Record<WalletTransaction['type'], string> = {
+  DEPOSIT: 'واریز / شارژ',
+  WITHDRAWAL: 'برداشت',
+  REFUND: 'عودت وجه'
+};
+
+const WALLET_METHOD_LABEL: Record<WalletTransaction['method'], string> = {
+  CASH: 'نقدی',
+  POS: 'کارتخوان',
+  CHEQUE: 'چک صیادی',
+  CARD_TO_CARD: 'کارت‌به‌کارت'
+};
+
+function StatCard({
+  label,
+  value,
+  sub,
+  tone = 'default',
+  icon
+}: {
+  label: string;
+  value: React.ReactNode;
+  sub?: React.ReactNode;
+  tone?: 'default' | 'danger' | 'good';
+  icon?: React.ReactNode;
+}) {
+  const toneClass =
+    tone === 'danger'
+      ? 'bg-rose-50 border-rose-200'
+      : tone === 'good'
+        ? 'bg-emerald-50 border-emerald-200'
+        : 'bg-white border-amber-900/15';
+  return (
+    <div className={`rounded-2xl border p-3 shadow-xs flex flex-col gap-0.5 ${toneClass}`}>
+      <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500">
+        <span>{label}</span>
+        {icon}
+      </div>
+      <div className="text-sm sm:text-base font-black font-mono text-slate-900 break-words tabular-nums">
+        {value}
+      </div>
+      {sub && <div className="text-[10px] text-slate-500">{sub}</div>}
+    </div>
+  );
 }
 
 export function GuestsListView({
   guests,
   salesInvoices,
   walletTransactions,
+  categories,
+  items,
   customerTitle,
   onSaveGuest,
   onDeleteGuest,
   onRecordWalletTransaction,
   onIssueInvoiceForGuest,
-  onViewInvoice
+  onOpenInvoice,
+  onPrintInvoice
 }: GuestsListViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [jobFilter, setJobFilter] = useState('');
@@ -62,19 +130,14 @@ export function GuestsListView({
   const [showJobDropdown, setShowJobDropdown] = useState(false);
   const [showCityDropdown, setShowCityDropdown] = useState(false);
 
-  const [selectedGuestIdForProfile, setSelectedGuestIdForProfile] = useState<string | null>(null);
+  const [sortKey, setSortKey] = useState<SortKey>('date');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
+
+  const [selectedGuestId, setSelectedGuestId] = useState<string | null>(null);
   const [selectedGuestForWallet, setSelectedGuestForWallet] = useState<Guest | null>(null);
   const [isEditingGuestModalOpen, setIsEditingGuestModalOpen] = useState(false);
   const [editingGuestData, setEditingGuestData] = useState<Partial<Guest>>({});
-
-  // Keep selected profile synced with latest guests data
-  const selectedGuestForProfile = useMemo(
-    () => (selectedGuestIdForProfile ? guests.find((g) => g.id === selectedGuestIdForProfile) || null : null),
-    [guests, selectedGuestIdForProfile]
-  );
-  const setSelectedGuestForProfile = (guest: Guest | null) => {
-    setSelectedGuestIdForProfile(guest ? guest.id : null);
-  };
+  const [isSavingGuest, setIsSavingGuest] = useState(false);
 
   // Wallet form state
   const [walletAmount, setWalletAmount] = useState<string>('');
@@ -84,7 +147,34 @@ export function GuestsListView({
   const [walletChequeNum, setWalletChequeNum] = useState<string>('');
   const [walletDesc, setWalletDesc] = useState<string>('');
 
-  // Collect unique jobs and cities with guest counts for quick searchable filtering
+  // Keep selected profile synced with latest guests data
+  const selectedGuest = useMemo(
+    () => (selectedGuestId ? guests.find((g) => g.id === selectedGuestId) || null : null),
+    [guests, selectedGuestId]
+  );
+
+  // One summary per guest (recomputed only when guests / invoices / catalog change)
+  const summaries = useMemo(() => {
+    const map = new Map<string, GuestSummary>();
+    guests.forEach((g) => map.set(g.id, buildGuestSummary(g, salesInvoices, categories, items)));
+    return map;
+  }, [guests, salesInvoices, categories, items]);
+
+  const selectedSummary = selectedGuest ? summaries.get(selectedGuest.id) || null : null;
+
+  // Overall stats
+  const overall = useMemo(() => {
+    let total = 0;
+    let debt = 0;
+    summaries.forEach((s) => {
+      total += s.totalAmount;
+      debt += s.totalDebt;
+    });
+    const wallet = guests.reduce((sum, g) => sum + (Number(g.walletBalance) || 0), 0);
+    return { total, debt, wallet };
+  }, [summaries, guests]);
+
+  // Collect unique jobs and cities with counts for quick searchable filtering
   const uniqueJobs = useMemo(() => {
     const map = new Map<string, { label: string; count: number }>();
     guests.forEach((g) => {
@@ -125,22 +215,35 @@ export function GuestsListView({
 
   const hasActiveFilters = Boolean(searchQuery.trim() || jobFilter.trim() || cityFilter.trim());
 
+  const handleSortClick = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortKey(key);
+      setSortDir('desc');
+    }
+  };
+
+  const renderSortIcon = (key: SortKey) => {
+    if (sortKey !== key) return null;
+    return sortDir === 'desc' ? (
+      <ArrowDown className="w-3 h-3 text-amber-300 shrink-0" />
+    ) : (
+      <ArrowUp className="w-3 h-3 text-amber-300 shrink-0" />
+    );
+  };
+
   const filteredGuests = useMemo(() => {
     const qNorm = normalizePersianText(searchQuery);
     const qDigits = toEnglishDigits(searchQuery).replace(/\D/g, '');
     const jobNorm = normalizePersianText(jobFilter);
     const cityNorm = normalizePersianText(cityFilter);
 
-    return guests.filter((g) => {
-      if (jobNorm && !normalizePersianText(g.job || '').includes(jobNorm)) {
-        return false;
-      }
-      if (cityNorm && !normalizePersianText(g.city || '').includes(cityNorm)) {
-        return false;
-      }
-      if (!qNorm && !qDigits) {
-        return true;
-      }
+    const list = guests.filter((g) => {
+      if (jobNorm && !normalizePersianText(g.job || '').includes(jobNorm)) return false;
+      if (cityNorm && !normalizePersianText(g.city || '').includes(cityNorm)) return false;
+      if (!qNorm && !qDigits) return true;
+
       const matchName = qNorm ? normalizePersianText(g.name || '').includes(qNorm) : false;
       const matchPhone =
         qDigits.length > 0 && g.phone
@@ -156,12 +259,41 @@ export function GuestsListView({
 
       return matchName || matchPhone || matchJob || matchCity || matchDesc || matchTags;
     });
-  }, [guests, searchQuery, jobFilter, cityFilter]);
+
+    const factor = sortDir === 'asc' ? 1 : -1;
+
+    return [...list].sort((a, b) => {
+      const sa = summaries.get(a.id);
+      const sb = summaries.get(b.id);
+      if (sortKey === 'name') {
+        return (a.name || '').localeCompare(b.name || '', 'fa') * factor;
+      }
+      if (sortKey === 'total') {
+        return ((sa?.totalAmount || 0) - (sb?.totalAmount || 0)) * factor;
+      }
+      if (sortKey === 'debt') {
+        return ((sa?.totalDebt || 0) - (sb?.totalDebt || 0)) * factor;
+      }
+      // date: latest invoice date (including proforma if no final invoice exists)
+      const da = sa?.lastVisitDate || sa?.invoices[0]?.date || '';
+      const db = sb?.lastVisitDate || sb?.invoices[0]?.date || '';
+      if (!da && !db) return (a.name || '').localeCompare(b.name || '', 'fa');
+      if (!da) return 1; // guests without invoices always stay at bottom
+      if (!db) return -1;
+      const cmp = da.localeCompare(db) * factor;
+      return cmp !== 0 ? cmp : (a.name || '').localeCompare(b.name || '', 'fa');
+    });
+  }, [guests, summaries, searchQuery, jobFilter, cityFilter, sortKey, sortDir]);
 
   const handleClearFilters = () => {
     setSearchQuery('');
     setJobFilter('');
     setCityFilter('');
+  };
+
+  const openGuestProfile = (guest: Guest) => {
+    setSelectedGuestId(guest.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenNewGuestModal = () => {
@@ -180,15 +312,36 @@ export function GuestsListView({
   };
 
   const handleOpenEditGuestModal = (guest: Guest) => {
-    setEditingGuestData(guest);
+    setEditingGuestData({ ...guest });
     setIsEditingGuestModalOpen(true);
+  };
+
+  const handleDeleteGuestClick = async (guest: Guest) => {
+    if (confirm(`آیا از حذف ${customerTitle} «${guest.name}» اطمینان دارید؟`)) {
+      await onDeleteGuest(guest.id);
+      if (selectedGuestId === guest.id) {
+        setSelectedGuestId(null);
+      }
+    }
   };
 
   const handleSaveGuestForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingGuestData.name?.trim()) return;
-    await onSaveGuest(editingGuestData);
-    setIsEditingGuestModalOpen(false);
+    try {
+      setIsSavingGuest(true);
+      await onSaveGuest({
+        ...editingGuestData,
+        name: editingGuestData.name.trim(),
+        phone: (editingGuestData.phone || '').trim(),
+        job: (editingGuestData.job || '').trim(),
+        city: (editingGuestData.city || '').trim(),
+        description: (editingGuestData.description || '').trim()
+      });
+      setIsEditingGuestModalOpen(false);
+    } finally {
+      setIsSavingGuest(false);
+    }
   };
 
   const handleSaveWalletTx = async (e: React.FormEvent) => {
@@ -216,582 +369,55 @@ export function GuestsListView({
     setSelectedGuestForWallet(null);
   };
 
-  // Helper to get total invoices & total spent for a guest
-  const getGuestStats = (guest: Guest) => {
-    const cleanGuestPhone = toEnglishDigits(guest.phone || '').replace(/\D/g, '');
-    const normGuestName = normalizePersianText(guest.name || '');
-    const invs = salesInvoices.filter((inv) => {
-      // An invoice linked by guestId belongs to exactly that guest (no fuzzy matching, so two guests
-      // with the same name never steal each other's invoices). Fuzzy matching is only for legacy invoices.
-      if (inv.guestId) return inv.guestId === guest.id;
-      return (
-        (cleanGuestPhone.length >= 10 &&
-          !!inv.guestPhone &&
-          toEnglishDigits(inv.guestPhone).replace(/\D/g, '') === cleanGuestPhone) ||
-        (!!normGuestName && normalizePersianText(inv.guestName || '') === normGuestName)
-      );
-    });
-    const totalSpent = invs.reduce((sum, inv) => sum + (Number(inv.totalPayable) || 0), 0);
-    // Outstanding debt = remaining balance of issued (FINAL) invoices; proformas are not debts yet
-    const totalDebt = invs
-      .filter((inv) => !isProformaInvoice(inv))
-      .reduce((sum, inv) => sum + remainingOf(inv), 0);
-    return {
-      invoicesCount: invs.length,
-      totalDebt,
-      totalSpent,
-      invoices: invs
-    };
-  };
+  const getGuestWalletTxs = (guestId: string) =>
+    walletTransactions
+      .filter((tx) => tx.guestId === guestId)
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-  return (
-    <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
-      
-      {/* Top Header */}
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
-          <Users className="w-5 h-5 text-amber-800" />
-          {customerTitle}‌ها و کیف پول
-        </h2>
-
-        <button
-          onClick={handleOpenNewGuestModal}
-          className="flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4 text-amber-300" />
-          <span>{customerTitle} جدید</span>
-        </button>
-      </div>
-
-      {/* Search & Dedicated Job / City Filters */}
-      <div className="bg-white rounded-2xl p-4 border border-amber-900/15 shadow-xs space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          {/* General Search */}
-          <div className="relative md:col-span-5">
-            <input
-              type="text"
-              placeholder={`جستجوی نام، شماره تماس یا توضیحات ${customerTitle}...`}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-9 py-2 border border-amber-900/20 rounded-xl text-xs focus:ring-2 focus:ring-amber-700/20 focus:border-amber-700 outline-hidden bg-slate-50/50"
-            />
-            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute left-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                title="پاک کردن"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          {/* Search / Filter by Job */}
-          <div className="relative md:col-span-3">
-            <input
-              type="text"
-              placeholder="جستجو یا انتخاب شغل..."
-              value={jobFilter}
-              onChange={(e) => {
-                setJobFilter(e.target.value);
-                setShowJobDropdown(true);
-              }}
-              onFocus={() => setShowJobDropdown(true)}
-              onBlur={() => setTimeout(() => setShowJobDropdown(false), 180)}
-              className="w-full pl-8 pr-9 py-2 border border-amber-900/20 rounded-xl text-xs focus:ring-2 focus:ring-amber-700/20 focus:border-amber-700 outline-hidden bg-slate-50/50"
-            />
-            <Briefcase className="w-4 h-4 text-amber-700/70 absolute right-3 top-2.5" />
-            {jobFilter && (
-              <button
-                type="button"
-                onClick={() => setJobFilter('')}
-                className="absolute left-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                title="پاک کردن فیلتر شغل"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-            {showJobDropdown && filteredJobOptions.length > 0 && (
-              <div className="absolute z-30 left-0 right-0 top-full mt-1 bg-white border border-amber-200 rounded-xl shadow-xl overflow-hidden max-h-52 overflow-y-auto">
-                <div className="px-3 py-1.5 bg-amber-50/80 border-b border-amber-100 text-[10px] text-amber-900 font-bold">
-                  مشاغل ثبت‌شده ({filteredJobOptions.length})
-                </div>
-                {filteredJobOptions.map((opt) => (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    onMouseDown={() => {
-                      setJobFilter(opt.label);
-                      setShowJobDropdown(false);
-                    }}
-                    className="w-full text-right px-3 py-2 hover:bg-amber-50 cursor-pointer flex items-center justify-between text-xs border-b border-slate-50 last:border-0 transition-colors"
-                  >
-                    <span className="font-semibold text-slate-800">{opt.label}</span>
-                    <span className="text-[10px] font-mono bg-amber-100/70 text-amber-900 px-1.5 py-0.5 rounded">
-                      {opt.count} نفر
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Search / Filter by City */}
-          <div className="relative md:col-span-3">
-            <input
-              type="text"
-              placeholder="جستجو یا انتخاب شهر..."
-              value={cityFilter}
-              onChange={(e) => {
-                setCityFilter(e.target.value);
-                setShowCityDropdown(true);
-              }}
-              onFocus={() => setShowCityDropdown(true)}
-              onBlur={() => setTimeout(() => setShowCityDropdown(false), 180)}
-              className="w-full pl-8 pr-9 py-2 border border-amber-900/20 rounded-xl text-xs focus:ring-2 focus:ring-amber-700/20 focus:border-amber-700 outline-hidden bg-slate-50/50"
-            />
-            <MapPin className="w-4 h-4 text-amber-700/70 absolute right-3 top-2.5" />
-            {cityFilter && (
-              <button
-                type="button"
-                onClick={() => setCityFilter('')}
-                className="absolute left-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                title="پاک کردن فیلتر شهر"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-            {showCityDropdown && filteredCityOptions.length > 0 && (
-              <div className="absolute z-30 left-0 right-0 top-full mt-1 bg-white border border-amber-200 rounded-xl shadow-xl overflow-hidden max-h-52 overflow-y-auto">
-                <div className="px-3 py-1.5 bg-amber-50/80 border-b border-amber-100 text-[10px] text-amber-900 font-bold">
-                  شهرهای ثبت‌شده ({filteredCityOptions.length})
-                </div>
-                {filteredCityOptions.map((opt) => (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    onMouseDown={() => {
-                      setCityFilter(opt.label);
-                      setShowCityDropdown(false);
-                    }}
-                    className="w-full text-right px-3 py-2 hover:bg-amber-50 cursor-pointer flex items-center justify-between text-xs border-b border-slate-50 last:border-0 transition-colors"
-                  >
-                    <span className="font-semibold text-slate-800">{opt.label}</span>
-                    <span className="text-[10px] font-mono bg-amber-100/70 text-amber-900 px-1.5 py-0.5 rounded">
-                      {opt.count} نفر
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Count & Reset */}
-          <div className="md:col-span-1 flex items-center justify-between md:justify-end gap-2">
-            {hasActiveFilters ? (
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                className="flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap w-full justify-center"
-                title="پاک کردن تمام فیلترها"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span className="md:hidden">پاک کردن فیلترها</span>
-              </button>
-            ) : (
-              <div className="text-xs text-slate-500 font-semibold whitespace-nowrap">
-                <span className="text-amber-900 font-bold">{filteredGuests.length}</span> نفر
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Active filter summary bar */}
-        {hasActiveFilters && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
-            <div className="flex flex-wrap items-center gap-2 text-slate-600">
-              <span>
-                نتایج فیلتر: <strong className="text-amber-900">{filteredGuests.length}</strong> از {guests.length} {customerTitle}
-              </span>
-              {jobFilter.trim() && (
-                <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-lg text-[11px] font-semibold">
-                  <Briefcase className="w-3 h-3" />
-                  شغل: {jobFilter}
-                  <button type="button" onClick={() => setJobFilter('')} className="hover:text-rose-600 cursor-pointer">
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              )}
-              {cityFilter.trim() && (
-                <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-900 border border-emerald-200 px-2 py-0.5 rounded-lg text-[11px] font-semibold">
-                  <MapPin className="w-3 h-3" />
-                  شهر: {cityFilter}
-                  <button type="button" onClick={() => setCityFilter('')} className="hover:text-rose-600 cursor-pointer">
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={handleClearFilters}
-              className="text-[11px] font-bold text-rose-600 hover:text-rose-800 cursor-pointer"
-            >
-              نمایش همه {customerTitle}‌ها
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Guests Grid */}
-      {filteredGuests.length === 0 ? (
-        <div className="bg-white rounded-2xl p-12 text-center border border-dashed border-amber-900/20 flex flex-col items-center justify-center">
-          <Users className="w-12 h-12 text-amber-800/30 mb-3" />
-          <p className="text-sm font-bold text-amber-950">هیچ {customerTitle}ی یافت نشد</p>
-          <p className="text-xs text-slate-400 mt-1">
-            {hasActiveFilters
-              ? 'فیلتر جستجو، شغل یا شهر را تغییر دهید یا پاک کنید'
-              : `با زدن دکمه «افزودن ${customerTitle} جدید» شروع کنید`}
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredGuests.map((guest) => {
-            const stats = getGuestStats(guest);
-            return (
-              <div
-                key={guest.id}
-                className="bg-white rounded-2xl p-5 border border-amber-900/15 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-4"
-              >
-                {/* Guest Top Info */}
-                <div>
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
-                        {guest.name}
-                      </h3>
-                      {guest.job && (
-                        <p className="text-xs text-amber-800 flex items-center gap-1 mt-0.5 font-medium">
-                          <Briefcase className="w-3.5 h-3.5" />
-                          <span>{guest.job}</span>
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => handleOpenEditGuestModal(guest)}
-                        className="p-1.5 text-slate-400 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-all"
-                        title="ویرایش مشخصات"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (confirm(`آیا از حذف ${customerTitle} "${guest.name}" اطمینان دارید؟`)) {
-                            onDeleteGuest(guest.id);
-                          }
-                        }}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
-                        title="حذف"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Details Grid */}
-                  <div className="space-y-1.5 text-xs text-slate-600 my-3 bg-slate-50/70 p-3 rounded-xl border border-slate-100">
-                    {guest.phone && (
-                      <p className="flex items-center justify-between">
-                        <span className="text-slate-400 flex items-center gap-1">
-                          <Phone className="w-3.5 h-3.5" /> شماره تماس:
-                        </span>
-                        <span className="font-mono font-bold text-slate-800">{guest.phone}</span>
-                      </p>
-                    )}
-                    {guest.city && (
-                      <p className="flex items-center justify-between">
-                        <span className="text-slate-400 flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5" /> شهر / مبدا:
-                        </span>
-                        <span className="font-medium text-slate-800">{guest.city}</span>
-                      </p>
-                    )}
-                    <p className="flex items-center justify-between">
-                      <span className="text-slate-400 flex items-center gap-1">
-                        <Wallet className="w-3.5 h-3.5" /> موجودی کیف پول:
-                      </span>
-                      <span className="font-bold text-emerald-700 font-mono">
-                        {formatPersianPrice(guest.walletBalance)} تومان
-                      </span>
-                    </p>
-                    <p className="flex items-center justify-between">
-                      <span className="text-slate-400 flex items-center gap-1">
-                        <FileText className="w-3.5 h-3.5" /> تعداد فاکتورها:
-                      </span>
-                      <span className="font-semibold text-slate-700">{stats.invoicesCount} فاکتور</span>
-                    </p>
-                    {stats.totalDebt > 0 && (
-                      <p className="flex items-center justify-between">
-                        <span className="text-rose-600 font-bold">مانده بدهی:</span>
-                        <span className="font-bold text-rose-700 font-mono">
-                          {formatPersianPrice(stats.totalDebt)} تومان
-                        </span>
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Notes / Description */}
-                  {guest.description && (
-                    <p className="text-[11px] text-amber-950/80 bg-amber-50/60 p-2.5 rounded-xl border border-amber-200/50 line-clamp-2 leading-relaxed">
-                      {guest.description}
-                    </p>
-                  )}
-                </div>
-
-                {/* Card Bottom Actions */}
-                <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
-                  <button
-                    onClick={() => setSelectedGuestForProfile(guest)}
-                    className="flex-1 py-2 text-center text-xs font-bold text-amber-900 bg-amber-100/70 hover:bg-amber-200/70 rounded-xl transition-all cursor-pointer"
-                  >
-                    پروفایل کامل
-                  </button>
-                  <button
-                    onClick={() => setSelectedGuestForWallet(guest)}
-                    className="py-2 px-3 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition-all cursor-pointer flex items-center gap-1"
-                    title="مدیریت کیف پول"
-                  >
-                    <Wallet className="w-3.5 h-3.5" />
-                    <span>کیف پول</span>
-                  </button>
-                  <button
-                    onClick={() => onIssueInvoiceForGuest(guest)}
-                    className="py-2 px-3 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-all cursor-pointer flex items-center gap-1"
-                    title={`صدور فاکتور برای این ${customerTitle}`}
-                  >
-                    <Plus className="w-3.5 h-3.5 text-amber-300" />
-                    <span>فاکتور</span>
-                  </button>
-                </div>
-
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Guest Profile Details Modal */}
-      {selectedGuestForProfile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-amber-900/20 max-h-[90vh] overflow-y-auto flex flex-col gap-5 text-right">
-            
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-amber-800 text-white flex items-center justify-center font-black text-lg">
-                  {selectedGuestForProfile.name[0] || 'م'}
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900">{selectedGuestForProfile.name}</h3>
-                  <p className="text-xs text-slate-500 font-medium">
-                    {selectedGuestForProfile.job || `پروفایل ${customerTitle}`} {selectedGuestForProfile.city ? `• اهل ${selectedGuestForProfile.city}` : ''}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setSelectedGuestForProfile(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Profile Information Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
-                <span className="text-[11px] text-slate-400">شماره تلفن همراه</span>
-                <p className="text-sm font-bold text-slate-800 font-mono mt-0.5">
-                  {selectedGuestForProfile.phone || 'ثبت نشده'}
-                </p>
-              </div>
-
-
-              <div className="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-200">
-                <span className="text-[11px] text-emerald-700">موجودی کیف پول</span>
-                <p className="text-sm font-bold text-emerald-900 font-mono mt-0.5">
-                  {formatPersianPrice(selectedGuestForProfile.walletBalance)} تومان
-                </p>
-              </div>
-
-              {(() => {
-                const debt = getGuestStats(selectedGuestForProfile).totalDebt;
-                return (
-                  <div
-                    className={`p-3.5 rounded-2xl border ${
-                      debt > 0 ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border-slate-200'
-                    }`}
-                  >
-                    <span className={`text-[11px] ${debt > 0 ? 'text-rose-700' : 'text-slate-400'}`}>
-                      مانده بدهی
-                    </span>
-                    <p
-                      className={`text-sm font-bold font-mono mt-0.5 ${
-                        debt > 0 ? 'text-rose-800' : 'text-slate-800'
-                      }`}
-                    >
-                      {debt > 0 ? `${formatPersianPrice(debt)} تومان` : 'بدون بدهی'}
-                    </p>
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* Description & Preferences */}
-            <div>
-              <h4 className="text-xs font-bold text-slate-700 mb-2">توصیف، سلیقه و نیازمندی‌های مهمان:</h4>
-              <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-4 text-xs text-amber-950 leading-relaxed font-medium">
-                {selectedGuestForProfile.description || 'توضیحات و ترجیحاتی برای این مهمان ثبت نشده است.'}
-              </div>
-            </div>
-
-            {/* Invoices History */}
-            <div>
-              <h4 className="text-xs font-bold text-slate-700 mb-2">سوابق فاکتورهای صادر شده:</h4>
-              {(() => {
-                const guestStats = getGuestStats(selectedGuestForProfile);
-                if (guestStats.invoices.length === 0) {
-                  return (
-                    <p className="text-xs text-slate-400 bg-slate-50 p-4 rounded-xl text-center">
-                      تاکنون فاکتوری برای این مهمان ثبت نشده است.
-                    </p>
-                  );
-                }
-                return (
-                  <div className="space-y-2 max-h-56 overflow-y-auto">
-                    {guestStats.invoices.map((inv) => {
-                      const url = getInvoiceUrl(inv.id, 'sales');
-                      return (
-                        <div
-                          key={inv.id}
-                          onClick={() => {
-                            const win = openInvoiceInNewTab(inv.id, 'sales');
-                            if (!win && onViewInvoice) onViewInvoice(inv);
-                          }}
-                          className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 hover:bg-amber-50/70 border border-slate-200 hover:border-amber-300 rounded-xl text-xs transition-all cursor-pointer group"
-                          title="کلیک برای باز کردن فاکتور در تب جدید"
-                        >
-                          <div className="flex items-center gap-3">
-                            <span className="font-mono font-black text-amber-900 group-hover:text-amber-950 flex items-center gap-1.5">
-                              <FileText className="w-3.5 h-3.5 text-amber-800" />
-                              <span>{inv.serialNumber}</span>
-                            </span>
-                            <span className="text-slate-600 font-bold">{formatPersianDate(inv.date)}</span>
-                            <span className="text-slate-500 font-medium">{inv.items.length} ردیف</span>
-                          </div>
-
-                          <div className="flex items-center gap-3">
-                            <span className="font-bold font-mono text-slate-900">
-                              {formatPersianPrice(inv.totalPayable)} تومان
-                            </span>
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              isProformaInvoice(inv)
-                                ? 'bg-slate-200 text-slate-700'
-                                : isInvoiceSettled(inv)
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-rose-100 text-rose-800'
-                            }`}>
-                              {isProformaInvoice(inv)
-                                ? 'پیش‌فاکتور'
-                                : isInvoiceSettled(inv)
-                                  ? 'تسویه شده'
-                                  : `مانده ${formatPersianPrice(remainingOf(inv))}`}
-                            </span>
-                            <a
-                              href={url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="p-1.5 bg-white group-hover:bg-amber-100 text-amber-800 rounded-lg border border-slate-200 group-hover:border-amber-300 transition-all flex items-center gap-1 text-[11px] font-bold shadow-2xs"
-                              title="باز کردن فاکتور در تب جدید مرورگر"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5 text-amber-700" />
-                              <span className="hidden sm:inline">تب جدید</span>
-                            </a>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })()}
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-slate-100">
-              <button
-                onClick={() => setSelectedGuestForProfile(null)}
-                className="px-5 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 cursor-pointer"
-              >
-                بستن پنجره
-              </button>
-            </div>
-
-          </div>
-        </div>
-      )}
-
+  const renderModals = () => (
+    <>
       {/* Guest Wallet Management Modal */}
       {selectedGuestForWallet && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-amber-900/20 flex flex-col gap-5 text-right">
-            
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-5 shadow-2xl border border-amber-900/20 flex flex-col gap-4 text-right max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-700 text-white flex items-center justify-center shadow-xs">
-                  <Wallet className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-xl bg-emerald-700 text-white flex items-center justify-center">
+                  <Wallet className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">مدیریت کیف پول {customerTitle}</h3>
-                  <p className="text-xs text-slate-500 font-medium">{selectedGuestForWallet.name}</p>
+                  <h3 className="text-sm font-black text-slate-900">کیف پول {customerTitle}</h3>
+                  <p className="text-xs text-slate-500">{selectedGuestForWallet.name}</p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedGuestForWallet(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl"
+                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Current Balance Banner */}
-            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center justify-between">
-              <div>
-                <span className="text-xs text-emerald-800 font-semibold">موجودی فعلی کیف پول:</span>
-                <p className="text-2xl font-black text-emerald-950 mt-1 font-mono">
-                  {formatPersianPrice(selectedGuestForWallet.walletBalance)} <span className="text-xs font-normal">تومان</span>
-                </p>
-              </div>
-              <div className="text-xs text-emerald-700 bg-emerald-100/80 px-3 py-1.5 rounded-xl font-bold">
-                پیش‌پرداخت معتبر
-              </div>
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-center justify-between">
+              <span className="text-xs text-emerald-800 font-semibold">موجودی فعلی:</span>
+              <span className="text-lg font-black text-emerald-950 font-mono tabular-nums">
+                {toman(selectedGuestForWallet.walletBalance || 0)}
+              </span>
             </div>
 
-            {/* Deposit / Withdraw Form */}
-            <form onSubmit={handleSaveWalletTx} className="space-y-4">
+            <form onSubmit={handleSaveWalletTx} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">نوع عملیات:</label>
                   <select
                     value={walletType}
                     onChange={(e) => setWalletType(e.target.value as any)}
-                    className="w-full p-2.5 border border-slate-300 rounded-xl text-xs bg-white focus:ring-2 focus:ring-emerald-500 outline-hidden font-bold"
+                    className="w-full p-2 border border-slate-300 rounded-xl text-xs bg-white focus:ring-2 focus:ring-emerald-500 outline-hidden font-bold"
                   >
-                    <option value="DEPOSIT">واریز / شارژ (پیش‌پرداخت)</option>
-                    <option value="WITHDRAWAL">برداشت / کسر از کیف پول</option>
-                    <option value="REFUND">عودت وجه به مهمان</option>
+                    <option value="DEPOSIT">واریز / شارژ</option>
+                    <option value="WITHDRAWAL">برداشت / کسر</option>
+                    <option value="REFUND">عودت وجه</option>
                   </select>
                 </div>
 
@@ -800,10 +426,10 @@ export function GuestsListView({
                   <input
                     type="text"
                     required
-                    placeholder="مثال: 500,000"
+                    placeholder="500,000"
                     value={walletAmount}
                     onChange={(e) => setWalletAmount(e.target.value)}
-                    className="w-full p-2.5 border border-slate-300 rounded-xl text-xs font-mono font-bold focus:ring-2 focus:ring-emerald-500 outline-hidden"
+                    className="w-full p-2 border border-slate-300 rounded-xl text-xs font-mono font-bold focus:ring-2 focus:ring-emerald-500 outline-hidden"
                   />
                 </div>
               </div>
@@ -814,7 +440,7 @@ export function GuestsListView({
                   <select
                     value={walletMethod}
                     onChange={(e) => setWalletMethod(e.target.value as any)}
-                    className="w-full p-2.5 border border-slate-300 rounded-xl text-xs bg-white focus:ring-2 focus:ring-emerald-500 outline-hidden"
+                    className="w-full p-2 border border-slate-300 rounded-xl text-xs bg-white focus:ring-2 focus:ring-emerald-500 outline-hidden"
                   >
                     <option value="POS">کارتخوان / کارت‌به‌کارت</option>
                     <option value="CASH">نقدی</option>
@@ -824,30 +450,32 @@ export function GuestsListView({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {walletMethod === 'CHEQUE' ? 'شماره چک صیادی:' : 'شماره پیگیری / مرجع:'}
+                    {walletMethod === 'CHEQUE' ? 'شماره چک صیادی:' : 'شماره پیگیری:'}
                   </label>
                   <input
                     type="text"
                     placeholder="اختیاری"
                     value={walletMethod === 'CHEQUE' ? walletChequeNum : walletRef}
-                    onChange={(e) => walletMethod === 'CHEQUE' ? setWalletChequeNum(e.target.value) : setWalletRef(e.target.value)}
-                    className="w-full p-2.5 border border-slate-300 rounded-xl text-xs font-mono focus:ring-2 focus:ring-emerald-500 outline-hidden"
+                    onChange={(e) =>
+                      walletMethod === 'CHEQUE' ? setWalletChequeNum(e.target.value) : setWalletRef(e.target.value)
+                    }
+                    className="w-full p-2 border border-slate-300 rounded-xl text-xs font-mono focus:ring-2 focus:ring-emerald-500 outline-hidden"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">توضیحات و بابت:</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">توضیحات:</label>
                 <input
                   type="text"
-                  placeholder="مثال: پیش‌پرداخت رزرو اتاق شاه‌نشین برای تاریخ ۱۵ مهر"
+                  placeholder="مثال: پیش‌پرداخت رزرو"
                   value={walletDesc}
                   onChange={(e) => setWalletDesc(e.target.value)}
-                  className="w-full p-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 outline-hidden"
+                  className="w-full p-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 outline-hidden"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setSelectedGuestForWallet(null)}
@@ -857,14 +485,42 @@ export function GuestsListView({
                 </button>
                 <button
                   type="submit"
-                  className="flex items-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white px-5 py-2.5 rounded-xl text-xs font-bold shadow-xs cursor-pointer"
+                  className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
-                  <span>ثبت تراکنش کیف پول</span>
+                  <span>ثبت تراکنش</span>
                 </button>
               </div>
             </form>
 
+            {(() => {
+              const txs = getGuestWalletTxs(selectedGuestForWallet.id);
+              if (txs.length === 0) return null;
+              return (
+                <div className="border-t border-slate-100 pt-3 space-y-1.5">
+                  <h4 className="text-xs font-bold text-slate-700">تراکنش‌های قبلی</h4>
+                  <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-xl">
+                    {txs.map((tx) => (
+                      <div key={tx.id} className="px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+                        <div className="min-w-0">
+                          <span className="font-bold text-slate-800">{WALLET_TYPE_LABEL[tx.type]}</span>
+                          <span className="text-slate-400 mr-2">{formatPersianDate(tx.date)}</span>
+                          {tx.description && <p className="text-slate-500 truncate">{tx.description}</p>}
+                        </div>
+                        <span
+                          className={`font-mono font-bold shrink-0 ${
+                            tx.type === 'DEPOSIT' ? 'text-emerald-700' : 'text-rose-700'
+                          }`}
+                        >
+                          {tx.type === 'DEPOSIT' ? '+' : '-'}
+                          {formatPersianPrice(tx.amount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -872,22 +528,22 @@ export function GuestsListView({
       {/* Edit / New Guest Modal */}
       {isEditingGuestModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-amber-900/20 flex flex-col gap-5 text-right">
-            
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <h3 className="text-base font-bold text-slate-900">
-                {editingGuestData.id ? `ویرایش اطلاعات ${customerTitle}` : `ثبت ${customerTitle} جدید`}
+          <div className="bg-white rounded-3xl max-w-lg w-full p-5 shadow-2xl border border-amber-900/20 flex flex-col gap-4 text-right max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-black text-slate-900">
+                {editingGuestData.id ? `ویرایش ${customerTitle}` : `${customerTitle} جدید`}
               </h3>
               <button
+                type="button"
                 onClick={() => setIsEditingGuestModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl"
+                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveGuestForm} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleSaveGuestForm} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">نام و نام خانوادگی *</label>
                   <input
@@ -896,7 +552,7 @@ export function GuestsListView({
                     placeholder="مثال: آقای مسعود ملایی"
                     value={editingGuestData.name || ''}
                     onChange={(e) => setEditingGuestData({ ...editingGuestData, name: e.target.value })}
-                    className="w-full p-2.5 border border-slate-300 rounded-xl text-xs font-bold focus:ring-2 focus:ring-amber-700 outline-hidden"
+                    className="w-full p-2 border border-slate-300 rounded-xl text-xs font-bold focus:ring-2 focus:ring-amber-700 outline-hidden"
                   />
                 </div>
 
@@ -907,20 +563,20 @@ export function GuestsListView({
                     placeholder="0913..."
                     value={editingGuestData.phone || ''}
                     onChange={(e) => setEditingGuestData({ ...editingGuestData, phone: e.target.value })}
-                    className="w-full p-2.5 border border-slate-300 rounded-xl text-xs font-mono focus:ring-2 focus:ring-amber-700 outline-hidden"
+                    className="w-full p-2 border border-slate-300 rounded-xl text-xs font-mono focus:ring-2 focus:ring-amber-700 outline-hidden"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">شغل / حرفه</label>
                   <input
                     type="text"
-                    placeholder="مثال: پزشک، مهندس، مدرس"
+                    placeholder="مثال: پزشک، مهندس"
                     value={editingGuestData.job || ''}
                     onChange={(e) => setEditingGuestData({ ...editingGuestData, job: e.target.value })}
-                    className="w-full p-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700 outline-hidden"
+                    className="w-full p-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700 outline-hidden"
                   />
                 </div>
 
@@ -931,7 +587,7 @@ export function GuestsListView({
                     placeholder="مثال: اصفهان، تهران"
                     value={editingGuestData.city || ''}
                     onChange={(e) => setEditingGuestData({ ...editingGuestData, city: e.target.value })}
-                    className="w-full p-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700 outline-hidden"
+                    className="w-full p-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700 outline-hidden"
                   />
                 </div>
               </div>
@@ -941,22 +597,22 @@ export function GuestsListView({
                 <PersianDatePicker
                   value={editingGuestData.firstArrivalDate || ''}
                   onChange={(d) => setEditingGuestData({ ...editingGuestData, firstArrivalDate: d })}
-                  placeholder="اختیاری؛ اگر خالی باشد تاریخ اولین فاکتور نمایش داده می‌شود"
+                  placeholder="اختیاری"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">توصیف متنی، سلیقه و نیازمندی‌ها</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">توضیحات، سلیقه و نیازمندی‌ها</label>
                 <textarea
                   rows={3}
-                  placeholder="مثال: علاقه‌مند به غذاهای گیاهی، ترجیح اتاق طبقه بالا، مشتری پاییز و ایام گلاب‌گیری..."
+                  placeholder="علایق، ترجیحات اتاق و یادداشت‌ها..."
                   value={editingGuestData.description || ''}
                   onChange={(e) => setEditingGuestData({ ...editingGuestData, description: e.target.value })}
-                  className="w-full p-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700 outline-hidden"
+                  className="w-full p-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700 outline-hidden"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setIsEditingGuestModalOpen(false)}
@@ -966,18 +622,665 @@ export function GuestsListView({
                 </button>
                 <button
                   type="submit"
-                  className="flex items-center gap-2 bg-amber-800 hover:bg-amber-900 text-white px-5 py-2.5 rounded-xl text-xs font-bold shadow-xs cursor-pointer"
+                  disabled={isSavingGuest}
+                  className="flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
                   <Check className="w-4 h-4 text-amber-300" />
-                  <span>ذخیره {customerTitle}</span>
+                  <span>ذخیره</span>
                 </button>
               </div>
             </form>
-
           </div>
         </div>
       )}
+    </>
+  );
 
+  // ------------------------------------------------------------------ Full Unified Profile Detail Page
+  if (selectedGuest && selectedSummary) {
+    const g = selectedGuest;
+    const s = selectedSummary;
+    const invoiceById = new Map(salesInvoices.map((i) => [i.id, i] as const));
+    const guestWalletTxs = getGuestWalletTxs(g.id);
+
+    return (
+      <div className="max-w-6xl mx-auto py-5 px-4 sm:px-6 flex flex-col gap-4">
+        <button
+          type="button"
+          onClick={() => setSelectedGuestId(null)}
+          className="self-start flex items-center gap-1.5 text-xs font-bold text-amber-900 hover:text-amber-700 cursor-pointer"
+        >
+          <ArrowRight className="w-4 h-4" />
+          بازگشت به فهرست {customerTitle}‌ها
+        </button>
+
+        {/* Identity & Actions Card */}
+        <div className="bg-white rounded-2xl border border-amber-900/15 shadow-xs p-4 sm:p-5 flex flex-col gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 shrink-0 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center text-base font-black">
+                {(g.name || '؟').trim().charAt(0)}
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-lg font-black text-amber-950 truncate">{g.name}</h2>
+                {(g.job || g.city) && (
+                  <p className="text-xs text-slate-500 truncate">
+                    {[g.job, g.city].filter(Boolean).join(' • ')}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSelectedGuestForWallet(g)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-emerald-800 cursor-pointer"
+              >
+                <Wallet className="w-3.5 h-3.5" />
+                کیف پول
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenEditGuestModal(g)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+                ویرایش
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteGuestClick(g)}
+                className="p-1.5 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                title={`حذف ${customerTitle}`}
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onIssueInvoiceForGuest(g)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-xs font-bold cursor-pointer"
+              >
+                <PlusCircle className="w-3.5 h-3.5 text-amber-300" />
+                فاکتور جدید
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-slate-100 pt-3 text-xs">
+            <div className="flex items-center gap-2 text-slate-700">
+              <CalendarDays className="w-4 h-4 text-amber-800 shrink-0" />
+              <div className="min-w-0">
+                <span className="text-[10px] text-slate-400 block">اولین ورود</span>
+                <span className="font-bold">
+                  {s.firstArrivalDate ? formatPersianDate(s.firstArrivalDate) : '—'}
+                </span>
+                {FIRST_ARRIVAL_HINT[s.firstArrivalSource] && (
+                  <span className="text-[10px] text-slate-400 block">{FIRST_ARRIVAL_HINT[s.firstArrivalSource]}</span>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 text-slate-700">
+              <Phone className="w-4 h-4 text-amber-800 shrink-0" />
+              <div className="min-w-0">
+                <span className="text-[10px] text-slate-400 block">شماره همراه</span>
+                <span className="font-bold font-mono" dir="ltr">
+                  {g.phone || '—'}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 text-slate-700">
+              <Briefcase className="w-4 h-4 text-amber-800 shrink-0" />
+              <div className="min-w-0">
+                <span className="text-[10px] text-slate-400 block">شغل</span>
+                <span className="font-bold truncate block">{g.job || '—'}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 text-slate-700">
+              <MapPin className="w-4 h-4 text-amber-800 shrink-0" />
+              <div className="min-w-0">
+                <span className="text-[10px] text-slate-400 block">شهر</span>
+                <span className="font-bold truncate block">{g.city || '—'}</span>
+              </div>
+            </div>
+          </div>
+
+          {g.description && (
+            <div className="bg-amber-50/70 border border-amber-200/70 rounded-xl px-3.5 py-2.5 text-xs text-amber-950 leading-relaxed">
+              {g.description}
+            </div>
+          )}
+        </div>
+
+        {/* Key Numbers */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatCard
+            label="تعداد فاکتورها"
+            value={s.finalCount}
+            sub={s.proformaCount > 0 ? `+ ${s.proformaCount} پیش‌فاکتور` : undefined}
+            icon={<FileText className="w-4 h-4 text-amber-800" />}
+          />
+          <StatCard
+            label="مجموع فاکتورها"
+            value={toman(s.totalAmount)}
+            sub={`پرداخت‌شده: ${toman(s.totalPaid)}`}
+            icon={<Banknote className="w-4 h-4 text-amber-800" />}
+          />
+          <StatCard
+            label="مانده بدهی"
+            value={s.totalDebt > 0 ? toman(s.totalDebt) : 'بدون بدهی'}
+            tone={s.totalDebt > 0 ? 'danger' : 'good'}
+          />
+          <StatCard
+            label="موجودی کیف پول"
+            value={toman(g.walletBalance || 0)}
+            icon={<Wallet className="w-4 h-4 text-emerald-700" />}
+          />
+        </div>
+
+        {/* Stays & Food */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatCard
+            label="تعداد اقامت"
+            value={s.stays.visits}
+            icon={<BedDouble className="w-4 h-4 text-amber-800" />}
+          />
+          <StatCard label="مجموع شب‌ها" value={s.stays.nights} />
+          <StatCard
+            label="خوراک و پذیرایی"
+            value={toman(s.food.amount)}
+            icon={<UtensilsCrossed className="w-4 h-4 text-amber-800" />}
+          />
+          <StatCard label="وعده / پرس" value={s.food.servings} sub={`در ${s.food.visits} فاکتور`} />
+        </div>
+
+        {/* Category & Year Breakdown */}
+        {(s.categories.length > 0 || s.byYear.length > 1) && (
+          <div className={`grid grid-cols-1 ${s.byYear.length > 1 ? 'lg:grid-cols-3' : ''} gap-3`}>
+            {s.categories.length > 0 && (
+              <div
+                className={`bg-white rounded-2xl border border-amber-900/15 shadow-xs overflow-hidden ${
+                  s.byYear.length > 1 ? 'lg:col-span-2' : ''
+                }`}
+              >
+                <div className="px-4 py-2.5 border-b border-slate-100 text-xs font-black text-amber-950">
+                  تفکیک دسته‌بندی خدمات و کالا
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {s.categories.map((c) => (
+                    <div
+                      key={c.key}
+                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-xs"
+                    >
+                      <span className="font-bold text-slate-900">{c.name}</span>
+                      <span className="text-slate-500">
+                        {c.invoiceCount} فاکتور • {formatPersianPrice(c.quantity)} {c.unitLabel}
+                      </span>
+                      <span className="font-mono font-black text-slate-900 tabular-nums">{toman(c.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {s.byYear.length > 1 && (
+              <div className="bg-white rounded-2xl border border-amber-900/15 shadow-xs overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-slate-100 text-xs font-black text-amber-950">
+                  تفکیک سال
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {s.byYear.map((y) => (
+                    <div key={y.year} className="flex items-center justify-between px-4 py-2.5 text-xs">
+                      <span className="font-bold text-slate-900">{toPersianDigits(y.year)}</span>
+                      <span className="text-slate-500">{y.count} فاکتور</span>
+                      <span className="font-mono font-black text-slate-900 tabular-nums">{toman(y.total)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Invoices List */}
+        <div className="bg-white rounded-2xl border border-amber-900/15 shadow-xs overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
+            <span className="text-xs font-black text-amber-950">فاکتورهای {g.name}</span>
+            <span className="text-[11px] text-slate-400">{s.invoices.length} سند</span>
+          </div>
+          {s.invoices.length === 0 ? (
+            <p className="p-6 text-center text-xs text-slate-400">
+              هنوز فاکتوری برای این {customerTitle} ثبت نشده است.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {s.invoices.map((row) => {
+                const inv = invoiceById.get(row.id);
+                const url = getInvoiceUrl(row.id, 'sales');
+                return (
+                  <div
+                    key={row.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      if (!inv) return;
+                      if (onOpenInvoice) onOpenInvoice(inv);
+                      else {
+                        const win = openInvoiceInNewTab(inv.id, 'sales');
+                        if (!win && onPrintInvoice) onPrintInvoice(inv);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === ' ') && inv && onOpenInvoice) onOpenInvoice(inv);
+                    }}
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-2.5 text-xs hover:bg-amber-50/60 cursor-pointer transition-colors"
+                  >
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span className="font-bold text-slate-900">
+                        {row.date ? formatPersianDate(row.date) : '—'}
+                        <span className="text-slate-400 font-mono mr-2">#{row.serialNumber}</span>
+                      </span>
+                      {row.itemsLabel && (
+                        <span className="text-[11px] text-slate-500 truncate max-w-[20rem]">{row.itemsLabel}</span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          row.isProforma
+                            ? 'bg-slate-200 text-slate-700'
+                            : row.settled
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-rose-100 text-rose-800'
+                        }`}
+                      >
+                        {row.isProforma
+                          ? 'پیش‌فاکتور'
+                          : row.settled
+                            ? 'تسویه شده'
+                            : `مانده ${formatPersianPrice(row.remaining)}`}
+                      </span>
+                      <span className="font-mono font-black text-slate-900 tabular-nums">{toman(row.total)}</span>
+                      {inv && onPrintInvoice && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onPrintInvoice(inv);
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-amber-800 hover:bg-amber-100 rounded-lg cursor-pointer"
+                          title="چاپ / ارسال"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <a
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="p-1.5 text-slate-400 hover:text-amber-800 hover:bg-amber-100 rounded-lg"
+                        title="باز کردن در تب جدید"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Wallet Transactions History */}
+        {guestWalletTxs.length > 0 && (
+          <div className="bg-white rounded-2xl border border-emerald-200/80 shadow-xs overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
+              <span className="text-xs font-black text-emerald-950">تراکنش‌های کیف پول</span>
+              <span className="text-[11px] text-slate-400">{guestWalletTxs.length} تراکنش</span>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {guestWalletTxs.map((tx) => (
+                <div key={tx.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-bold text-slate-800">{WALLET_TYPE_LABEL[tx.type]}</span>
+                    <span className="text-slate-400 mr-2">{formatPersianDate(tx.date)}</span>
+                    <span className="text-slate-500 mr-2 text-[11px]">{WALLET_METHOD_LABEL[tx.method]}</span>
+                    {tx.description && <p className="text-[11px] text-slate-500 truncate">{tx.description}</p>}
+                  </div>
+                  <span
+                    className={`font-mono font-black tabular-nums ${
+                      tx.type === 'DEPOSIT' ? 'text-emerald-700' : 'text-rose-700'
+                    }`}
+                  >
+                    {tx.type === 'DEPOSIT' ? '+' : '-'}
+                    {toman(tx.amount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {renderModals()}
+      </div>
+    );
+  }
+
+  // ------------------------------------------------------------------ Unified Compact Directory
+  return (
+    <div className="max-w-7xl mx-auto py-5 px-3 sm:px-6 flex flex-col gap-4">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg sm:text-xl font-black text-amber-950 flex items-center gap-2">
+          <Users className="w-5 h-5 text-amber-800" />
+          {customerTitle}‌ها
+        </h2>
+
+        <button
+          type="button"
+          onClick={handleOpenNewGuestModal}
+          className="flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <Plus className="w-4 h-4 text-amber-300" />
+          <span>{customerTitle} جدید</span>
+        </button>
+      </div>
+
+      {/* Compact Overall Summary */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <StatCard label={`تعداد ${customerTitle}‌ها`} value={guests.length} />
+        <StatCard label="مجموع فاکتورها" value={toman(overall.total)} />
+        <StatCard
+          label="مجموع بدهی‌ها"
+          value={overall.debt > 0 ? toman(overall.debt) : 'بدون بدهی'}
+          tone={overall.debt > 0 ? 'danger' : 'good'}
+        />
+        <StatCard label="جمع کیف پول‌ها" value={toman(overall.wallet)} />
+      </div>
+
+      {/* Search, Job/City Filters & Sort Toolbar */}
+      <div className="bg-white rounded-2xl p-3 border border-amber-900/15 shadow-xs space-y-2.5">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+          {/* General Search */}
+          <div className="relative md:col-span-4">
+            <input
+              type="text"
+              placeholder="جستجوی نام، شماره تماس، توضیحات..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-8 pr-9 py-1.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700/20 focus:border-amber-700 outline-hidden bg-slate-50/50"
+            />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-2.5" />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute left-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                title="پاک کردن"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Job Filter */}
+          <div className="relative md:col-span-3">
+            <input
+              type="text"
+              placeholder="شغل..."
+              value={jobFilter}
+              onChange={(e) => {
+                setJobFilter(e.target.value);
+                setShowJobDropdown(true);
+              }}
+              onFocus={() => setShowJobDropdown(true)}
+              onBlur={() => setTimeout(() => setShowJobDropdown(false), 180)}
+              className="w-full pl-8 pr-9 py-1.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700/20 focus:border-amber-700 outline-hidden bg-slate-50/50"
+            />
+            <Briefcase className="w-3.5 h-3.5 text-amber-700/70 absolute right-3 top-2.5" />
+            {jobFilter && (
+              <button
+                type="button"
+                onClick={() => setJobFilter('')}
+                className="absolute left-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {showJobDropdown && filteredJobOptions.length > 0 && (
+              <div className="absolute z-30 left-0 right-0 top-full mt-1 bg-white border border-amber-200 rounded-xl shadow-xl overflow-hidden max-h-48 overflow-y-auto">
+                {filteredJobOptions.map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onMouseDown={() => {
+                      setJobFilter(opt.label);
+                      setShowJobDropdown(false);
+                    }}
+                    className="w-full text-right px-3 py-1.5 hover:bg-amber-50 cursor-pointer flex items-center justify-between text-xs border-b border-slate-50 last:border-0"
+                  >
+                    <span className="font-semibold text-slate-800">{opt.label}</span>
+                    <span className="text-[10px] font-mono bg-amber-100/70 text-amber-900 px-1.5 py-0.5 rounded">
+                      {opt.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* City Filter */}
+          <div className="relative md:col-span-3">
+            <input
+              type="text"
+              placeholder="شهر..."
+              value={cityFilter}
+              onChange={(e) => {
+                setCityFilter(e.target.value);
+                setShowCityDropdown(true);
+              }}
+              onFocus={() => setShowCityDropdown(true)}
+              onBlur={() => setTimeout(() => setShowCityDropdown(false), 180)}
+              className="w-full pl-8 pr-9 py-1.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700/20 focus:border-amber-700 outline-hidden bg-slate-50/50"
+            />
+            <MapPin className="w-3.5 h-3.5 text-amber-700/70 absolute right-3 top-2.5" />
+            {cityFilter && (
+              <button
+                type="button"
+                onClick={() => setCityFilter('')}
+                className="absolute left-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {showCityDropdown && filteredCityOptions.length > 0 && (
+              <div className="absolute z-30 left-0 right-0 top-full mt-1 bg-white border border-amber-200 rounded-xl shadow-xl overflow-hidden max-h-48 overflow-y-auto">
+                {filteredCityOptions.map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onMouseDown={() => {
+                      setCityFilter(opt.label);
+                      setShowCityDropdown(false);
+                    }}
+                    className="w-full text-right px-3 py-1.5 hover:bg-amber-50 cursor-pointer flex items-center justify-between text-xs border-b border-slate-50 last:border-0"
+                  >
+                    <span className="font-semibold text-slate-800">{opt.label}</span>
+                    <span className="text-[10px] font-mono bg-amber-100/70 text-amber-900 px-1.5 py-0.5 rounded">
+                      {opt.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Count / Reset */}
+          <div className="md:col-span-2 flex items-center justify-end gap-2">
+            <span className="text-[11px] text-slate-500 font-bold whitespace-nowrap">
+              {filteredGuests.length} از {guests.length}
+            </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2 py-1 rounded-lg cursor-pointer"
+                title="پاک کردن فیلترها"
+              >
+                <RotateCcw className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Compact Sort Strip */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+          <span className="text-[11px] font-bold text-slate-400 pl-1">مرتب‌سازی:</span>
+          {(
+            [
+              { key: 'date', label: 'تاریخ فاکتور' },
+              { key: 'name', label: 'نام' },
+              { key: 'total', label: 'مبلغ فاکتور' },
+              { key: 'debt', label: 'بدهی' }
+            ] as { key: SortKey; label: string }[]
+          ).map((opt) => {
+            const active = sortKey === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => handleSortClick(opt.key)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-amber-50 hover:text-amber-950'
+                }`}
+                title={
+                  active
+                    ? sortDir === 'desc'
+                      ? 'مرتب نزولی (برای صعودی کلیک کنید)'
+                      : 'مرتب صعودی (برای نزولی کلیک کنید)'
+                    : 'کلیک برای مرتب‌سازی نزولی'
+                }
+              >
+                <span>{opt.label}</span>
+                {renderSortIcon(opt.key)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Compact Guest Directory (Dense 2-col/3-col grid like GuestProfilesView, clickable for full profile) */}
+      {filteredGuests.length === 0 ? (
+        <div className="bg-white rounded-2xl p-10 text-center border border-dashed border-amber-900/20 flex flex-col items-center">
+          <Users className="w-10 h-10 text-amber-800/30 mb-2" />
+          <p className="text-sm font-bold text-amber-950">{customerTitle}ی یافت نشد</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+          {filteredGuests.map((guest) => {
+            const s = summaries.get(guest.id);
+            const lastDate = s?.lastVisitDate || s?.invoices[0]?.date || '';
+            const debt = s?.totalDebt || 0;
+            const wallet = Number(guest.walletBalance) || 0;
+
+            return (
+              <div
+                key={guest.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => openGuestProfile(guest)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') openGuestProfile(guest);
+                }}
+                className="text-right bg-white rounded-xl border border-amber-900/15 px-3.5 py-2.5 flex flex-col gap-2 hover:border-amber-400 hover:bg-amber-50/35 transition-colors cursor-pointer group"
+              >
+                {/* Row 1: Avatar, Name/Meta, Status & Quick Actions */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 shrink-0 rounded-lg bg-amber-100 text-amber-900 flex items-center justify-center text-xs font-black">
+                      {(guest.name || '؟').trim().charAt(0)}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-black text-slate-900 truncate">{guest.name}</p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {[guest.job, guest.city, guest.phone].filter(Boolean).join(' • ') || '—'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className="flex items-center gap-0.5 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGuestForWallet(guest)}
+                      className="p-1 text-emerald-700 hover:bg-emerald-50 rounded-md cursor-pointer"
+                      title="کیف پول"
+                    >
+                      <Wallet className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onIssueInvoiceForGuest(guest)}
+                      className="p-1 text-amber-800 hover:bg-amber-100 rounded-md cursor-pointer"
+                      title="فاکتور جدید"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditGuestModal(guest)}
+                      className="p-1 text-slate-400 hover:text-amber-800 hover:bg-amber-50 rounded-md cursor-pointer"
+                      title="ویرایش"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteGuestClick(guest)}
+                      className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md cursor-pointer"
+                      title="حذف"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Row 2: Compact metrics strip */}
+                <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-[11px] pt-1.5 border-t border-slate-100">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-slate-600 font-semibold whitespace-nowrap">
+                      {s?.finalCount || 0} فاکتور
+                    </span>
+                    <span className="font-mono font-bold text-slate-800 tabular-nums whitespace-nowrap">
+                      {formatPersianPrice(s?.totalAmount || 0)} ت
+                    </span>
+                    {wallet > 0 && (
+                      <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-1.5 rounded text-[10px] whitespace-nowrap">
+                        کیف: {formatPersianPrice(wallet)}
+                      </span>
+                    )}
+                    {debt > 0 && (
+                      <span className="font-bold text-rose-700 bg-rose-50 px-1.5 rounded text-[10px] whitespace-nowrap">
+                        بدهکار
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[10px] text-slate-400 whitespace-nowrap">
+                    {lastDate ? formatPersianDate(lastDate) : 'بدون فاکتور'}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {renderModals()}
     </div>
   );
 }

@@ -23,8 +23,7 @@ import {
   TrendingUp,
   FolderOpen,
   Award,
-  Database,
-  CircleUser
+  Database
 } from 'lucide-react';
 import { getChequeAlarmStatus, formatPersianDate, getCurrentJalaliDate } from '../utils/persianDate';
 
@@ -118,16 +117,11 @@ export const Header: React.FC<HeaderProps> = ({
       id: 'guests_group',
       title: `${customerTitle}‌ها`,
       icon: Users,
+      directTab: 'guests_list' as ActiveTab,
       subItems: [
         {
-          id: 'guest_profiles' as ActiveTab,
-          label: `پروفایل ${customerTitle}‌ها`,
-          icon: CircleUser,
-          highlight: true
-        },
-        {
           id: 'guests_list' as ActiveTab,
-          label: `${customerTitle}‌ها و کیف پول`,
+          label: `${customerTitle}‌ها`,
           icon: Users
         }
       ]
@@ -210,6 +204,9 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Helper to check if a main menu group is currently active
   const isGroupActive = (category: typeof menuCategories[0]) => {
+    if (category.id === 'guests_group' && (activeTab === 'guests_list' || activeTab === 'guest_profiles')) {
+      return true;
+    }
     return category.subItems.some((sub) => sub.id === activeTab);
   };
 
@@ -255,6 +252,24 @@ export const Header: React.FC<HeaderProps> = ({
                 const CatIcon = cat.icon;
                 const active = isGroupActive(cat);
                 const isOpen = openDropdown === cat.id;
+
+                if ((cat as any).directTab) {
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => handleSelectTab((cat as any).directTab)}
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-amber-800 text-white'
+                          : 'text-slate-700 hover:text-amber-950 hover:bg-amber-50'
+                      }`}
+                    >
+                      <CatIcon className={`w-3.5 h-3.5 ${active ? 'text-amber-200' : 'text-slate-400'}`} />
+                      <span>{cat.title}</span>
+                    </button>
+                  );
+                }
 
                 return (
                   <div key={cat.id} className="relative">

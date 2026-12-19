@@ -1,8 +1,9 @@
 import { isInvoiceSettled, remainingOf } from '../utils/payments';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { SalesInvoice } from '../types';
 import { formatPersianPrice } from '../utils/numberToWords';
 import { isDateInRange, formatPersianDate } from '../utils/persianDate';
+import { normalizeDate } from '../utils/guestSummary';
 import { PersianDatePicker } from './PersianDatePicker';
 import {
   FileText,
@@ -14,12 +15,13 @@ import {
   CheckCircle2,
   Clock,
   Filter,
-  Eye,
   Plus,
-  FileCheck,
   MessageSquare,
   Send,
-  ExternalLink
+  ExternalLink,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown
 } from 'lucide-react';
 import { getInvoiceUrl } from '../utils/invoiceUrl';
 
@@ -46,6 +48,26 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
   const [endDate, setEndDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'FINAL' | 'PROFORMA' | 'PAID' | 'UNPAID'>('ALL');
+  const [sortKey, setSortKey] = useState<'date' | 'guestName' | 'invoiceKind' | 'status'>('date');
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+
+  const handleSort = (key: 'date' | 'guestName' | 'invoiceKind' | 'status') => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortKey(key);
+      setSortDir('desc');
+    }
+  };
+
+  const renderSortIcon = (key: 'date' | 'guestName' | 'invoiceKind' | 'status') => {
+    if (sortKey !== key) return <ArrowUpDown className="w-3 h-3 text-slate-400 shrink-0" />;
+    return sortDir === 'desc' ? (
+      <ArrowDown className="w-3 h-3 text-amber-300 shrink-0" />
+    ) : (
+      <ArrowUp className="w-3 h-3 text-amber-300 shrink-0" />
+    );
+  };
 
   // Direct share helper
   const handleDirectShare = (inv: SalesInvoice, type: 'whatsapp' | 'telegram') => {
@@ -70,22 +92,49 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
     }
   };
 
-  // Filter logic
-  const filteredInvoices = invoices.filter((inv) => {
-    const matchesDate = isDateInRange(inv.date, startDate, endDate);
-    const matchesSearch =
-      inv.guestName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inv.serialNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (inv.guestPhone && inv.guestPhone.includes(searchQuery));
-    
-    let matchesStatus = true;
-    if (statusFilter === 'PAID') matchesStatus = isInvoiceSettled(inv);
-    else if (statusFilter === 'UNPAID') matchesStatus = !isInvoiceSettled(inv);
-    else if (statusFilter === 'PROFORMA') matchesStatus = inv.status === 'PROFORMA' || inv.invoiceKind === 'PROFORMA';
-    else if (statusFilter === 'FINAL') matchesStatus = inv.status !== 'PROFORMA' && inv.invoiceKind !== 'PROFORMA';
+  // Filter & sort logic
+  const filteredInvoices = useMemo(() => {
+    const filtered = invoices.filter((inv) => {
+      const matchesDate = isDateInRange(inv.date, startDate, endDate);
+      const matchesSearch =
+        inv.guestName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        inv.serialNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (inv.guestPhone && inv.guestPhone.includes(searchQuery));
 
-    return matchesDate && matchesSearch && matchesStatus;
-  });
+      let matchesStatus = true;
+      if (statusFilter === 'PAID') matchesStatus = isInvoiceSettled(inv);
+      else if (statusFilter === 'UNPAID') matchesStatus = !isInvoiceSettled(inv);
+      else if (statusFilter === 'PROFORMA') matchesStatus = inv.status === 'PROFORMA' || inv.invoiceKind === 'PROFORMA';
+      else if (statusFilter === 'FINAL') matchesStatus = inv.status !== 'PROFORMA' && inv.invoiceKind !== 'PROFORMA';
+
+      return matchesDate && matchesSearch && matchesStatus;
+    });
+
+    const factor = sortDir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (sortKey === 'date') {
+        const da = normalizeDate(a.date) || a.date || '';
+        const db = normalizeDate(b.date) || b.date || '';
+        cmp = da.localeCompare(db);
+      } else if (sortKey === 'guestName') {
+        cmp = (a.guestName || '').localeCompare(b.guestName || '', 'fa');
+      } else if (sortKey === 'invoiceKind') {
+        const ka = a.status === 'PROFORMA' || a.invoiceKind === 'PROFORMA' ? 0 : 1;
+        const kb = b.status === 'PROFORMA' || b.invoiceKind === 'PROFORMA' ? 0 : 1;
+        cmp = ka - kb;
+      } else if (sortKey === 'status') {
+        const sa = isInvoiceSettled(a) ? 1 : 0;
+        const sb = isInvoiceSettled(b) ? 1 : 0;
+        cmp = sa - sb;
+        if (cmp === 0 && sa === 0) {
+          cmp = remainingOf(a) - remainingOf(b);
+        }
+      }
+      if (cmp !== 0) return cmp * factor;
+      return (b.serialNumber || '').localeCompare(a.serialNumber || '');
+    });
+  }, [invoices, startDate, endDate, searchQuery, statusFilter, sortKey, sortDir]);
 
   const totalFilteredSales = filteredInvoices.reduce((sum, inv) => sum + (inv.totalPayable || 0), 0);
 
@@ -183,6 +232,36 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
         <span>مجموع مبالغ قابل پرداخت: {formatPersianPrice(totalFilteredSales)} تومان</span>
       </div>
 
+      {/* Mobile Sort Strip */}
+      <div className="flex md:hidden flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-bold text-slate-400 pl-1">مرتب‌سازی:</span>
+        {(
+          [
+            { key: 'date', label: 'تاریخ' },
+            { key: 'guestName', label: `نام ${customerTitle}` },
+            { key: 'invoiceKind', label: 'نوع فاکتور' },
+            { key: 'status', label: 'وضعیت تسویه' }
+          ] as const
+        ).map((col) => {
+          const active = sortKey === col.key;
+          return (
+            <button
+              key={col.key}
+              type="button"
+              onClick={() => handleSort(col.key)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                active
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-200'
+              }`}
+            >
+              <span>{col.label}</span>
+              {active && (sortDir === 'desc' ? <ArrowDown className="w-3 h-3 text-amber-300" /> : <ArrowUp className="w-3 h-3 text-amber-300" />)}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Main Table */}
       <div className="bg-white rounded-3xl border border-amber-900/15 shadow-sm overflow-hidden">
         <div className="md:overflow-x-auto">
@@ -190,12 +269,48 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             <thead className="hidden md:table-header-group bg-slate-900 text-white">
               <tr>
                 <th className="px-3 py-3 text-center">شماره سند</th>
-                <th className="px-3 py-3">تاریخ</th>
-                <th className="px-4 py-3">نام {customerTitle}</th>
-                <th className="px-3 py-3">نوع فاکتور</th>
+                <th className="px-3 py-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('date')}
+                    className="inline-flex items-center gap-1 hover:text-amber-300 transition-colors cursor-pointer font-bold"
+                  >
+                    <span>تاریخ</span>
+                    {renderSortIcon('date')}
+                  </button>
+                </th>
+                <th className="px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('guestName')}
+                    className="inline-flex items-center gap-1 hover:text-amber-300 transition-colors cursor-pointer font-bold"
+                  >
+                    <span>نام {customerTitle}</span>
+                    {renderSortIcon('guestName')}
+                  </button>
+                </th>
+                <th className="px-3 py-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('invoiceKind')}
+                    className="inline-flex items-center gap-1 hover:text-amber-300 transition-colors cursor-pointer font-bold"
+                  >
+                    <span>نوع فاکتور</span>
+                    {renderSortIcon('invoiceKind')}
+                  </button>
+                </th>
                 <th className="px-3 py-3">جمع اقلام</th>
                 <th className="px-3 py-3">مبلغ نهایی</th>
-                <th className="px-3 py-3 text-center">وضعیت تسویه</th>
+                <th className="px-3 py-3 text-center">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('status')}
+                    className="inline-flex items-center gap-1 hover:text-amber-300 transition-colors cursor-pointer font-bold"
+                  >
+                    <span>وضعیت تسویه</span>
+                    {renderSortIcon('status')}
+                  </button>
+                </th>
                 <th className="px-3 py-3 text-center min-w-[160px]">ارسال و عملیات</th>
               </tr>
             </thead>

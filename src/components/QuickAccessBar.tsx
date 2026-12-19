@@ -4,7 +4,6 @@ import {
   Plus,
   FileText,
   ShoppingBag,
-  CircleUser,
   Users,
   BarChart3,
   Tag,
@@ -69,11 +68,6 @@ export const QuickAccessBar: React.FC<QuickAccessBarProps> = ({
       icon: ShoppingBag,
     },
     {
-      id: 'guest_profiles',
-      label: `پروفایل ${customerTitle}‌ها`,
-      icon: CircleUser,
-    },
-    {
       id: 'guests_list',
       label: `${customerTitle}‌ها`,
       icon: Users,
@@ -115,7 +109,9 @@ export const QuickAccessBar: React.FC<QuickAccessBarProps> = ({
           </span>
           {shortcuts.map((item) => {
             const Icon = item.icon;
-            const isActive = activeTab === item.id;
+            const isActive =
+              activeTab === item.id ||
+              (item.id === 'guests_list' && activeTab === 'guest_profiles');
 
             let styleClass =
               'bg-slate-50 hover:bg-amber-50 text-slate-700 hover:text-amber-950 border-slate-200/80';

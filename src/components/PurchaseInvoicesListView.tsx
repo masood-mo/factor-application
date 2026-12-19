@@ -1,9 +1,24 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { PurchaseInvoice } from '../types';
 import { formatPersianPrice } from '../utils/numberToWords';
 import { isDateInRange, formatPersianDate } from '../utils/persianDate';
+import { normalizeDate } from '../utils/guestSummary';
 import { PersianDatePicker } from './PersianDatePicker';
-import { ShoppingBag, Search, Calendar, Edit3, Trash2, CheckCircle2, Clock, Filter, Plus, ExternalLink } from 'lucide-react';
+import {
+  ShoppingBag,
+  Search,
+  Calendar,
+  Edit3,
+  Trash2,
+  CheckCircle2,
+  Clock,
+  Filter,
+  Plus,
+  ExternalLink,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown
+} from 'lucide-react';
 import { getInvoiceUrl } from '../utils/invoiceUrl';
 
 interface PurchaseInvoicesListViewProps {
@@ -25,19 +40,57 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
   const [endDate, setEndDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PAID' | 'UNPAID'>('ALL');
+  const [sortKey, setSortKey] = useState<'date' | 'vendorName' | 'paid'>('date');
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
 
-  const filteredInvoices = invoices.filter((inv) => {
-    const matchesDate = isDateInRange(inv.date, startDate, endDate);
-    const matchesSearch =
-      inv.vendorName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inv.serialNumber.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus =
-      statusFilter === 'ALL' ||
-      (statusFilter === 'PAID' && inv.paid) ||
-      (statusFilter === 'UNPAID' && !inv.paid);
+  const handleSort = (key: 'date' | 'vendorName' | 'paid') => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortKey(key);
+      setSortDir('desc');
+    }
+  };
 
-    return matchesDate && matchesSearch && matchesStatus;
-  });
+  const renderSortIcon = (key: 'date' | 'vendorName' | 'paid') => {
+    if (sortKey !== key) return <ArrowUpDown className="w-3 h-3 text-slate-400 shrink-0" />;
+    return sortDir === 'desc' ? (
+      <ArrowDown className="w-3 h-3 text-emerald-700 shrink-0" />
+    ) : (
+      <ArrowUp className="w-3 h-3 text-emerald-700 shrink-0" />
+    );
+  };
+
+  const filteredInvoices = useMemo(() => {
+    const filtered = invoices.filter((inv) => {
+      const matchesDate = isDateInRange(inv.date, startDate, endDate);
+      const matchesSearch =
+        inv.vendorName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        inv.serialNumber.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesStatus =
+        statusFilter === 'ALL' ||
+        (statusFilter === 'PAID' && inv.paid) ||
+        (statusFilter === 'UNPAID' && !inv.paid);
+
+      return matchesDate && matchesSearch && matchesStatus;
+    });
+
+    const factor = sortDir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (sortKey === 'date') {
+        const da = normalizeDate(a.date) || a.date || '';
+        const db = normalizeDate(b.date) || b.date || '';
+        cmp = da.localeCompare(db);
+      } else if (sortKey === 'vendorName') {
+        cmp = (a.vendorName || '').localeCompare(b.vendorName || '', 'fa');
+      } else if (sortKey === 'paid') {
+        cmp = (a.paid ? 1 : 0) - (b.paid ? 1 : 0);
+      }
+      if (cmp !== 0) return cmp * factor;
+      return (b.serialNumber || '').localeCompare(a.serialNumber || '');
+    });
+  }, [invoices, startDate, endDate, searchQuery, statusFilter, sortKey, sortDir]);
 
   const totalFilteredPurchases = filteredInvoices.reduce((sum, inv) => sum + inv.totalPaid, 0);
 
@@ -140,13 +193,40 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
             <thead className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold uppercase">
               <tr>
                 <th className="px-3 py-3 text-center">شماره ردیف</th>
-                <th className="px-3 py-3">تاریخ</th>
-                <th className="px-4 py-3">نام فروشنده / تامین کننده</th>
+                <th className="px-3 py-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('date')}
+                    className="inline-flex items-center gap-1 hover:text-emerald-800 transition-colors cursor-pointer font-bold"
+                  >
+                    <span>تاریخ</span>
+                    {renderSortIcon('date')}
+                  </button>
+                </th>
+                <th className="px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('vendorName')}
+                    className="inline-flex items-center gap-1 hover:text-emerald-800 transition-colors cursor-pointer font-bold"
+                  >
+                    <span>نام فروشنده / تامین کننده</span>
+                    {renderSortIcon('vendorName')}
+                  </button>
+                </th>
                 <th className="px-3 py-3">تعداد اقلام</th>
                 <th className="px-3 py-3">جمع کل خرید (تومان)</th>
                 <th className="px-3 py-3">تخفیف</th>
                 <th className="px-3 py-3 font-extrabold text-emerald-900">مبلغ پرداخت شده</th>
-                <th className="px-3 py-3 text-center">وضعیت پرداخت</th>
+                <th className="px-3 py-3 text-center">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('paid')}
+                    className="inline-flex items-center gap-1 hover:text-emerald-800 transition-colors cursor-pointer font-bold"
+                  >
+                    <span>وضعیت پرداخت</span>
+                    {renderSortIcon('paid')}
+                  </button>
+                </th>
                 <th className="px-3 py-3 text-center">عملیات</th>
               </tr>
             </thead>

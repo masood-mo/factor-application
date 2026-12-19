@@ -75,7 +75,6 @@ import { PurchaseInvoiceFormView } from './components/PurchaseInvoiceFormView';
 import { SalesInvoicesListView } from './components/SalesInvoicesListView';
 import { PurchaseInvoicesListView } from './components/PurchaseInvoicesListView';
 import { GuestsListView } from './components/GuestsListView';
-import { GuestProfilesView } from './components/GuestProfilesView';
 import { resolveInvoicesWithGuests } from './utils/guestSync';
 import { resolveSalesInvoicesWithCatalog } from './utils/categorySync';
 import { ChequesListView } from './components/ChequesListView';
@@ -783,30 +782,18 @@ export default function App() {
           />
         )}
 
-        {/* 5. Guests & Customer Directory (Requirement 4) */}
-        {activeTab === 'guests_list' && (
+        {/* 5. Unified Guests Directory & Profiles */}
+        {(activeTab === 'guests_list' || activeTab === 'guest_profiles') && (
           <GuestsListView
             guests={guests}
             salesInvoices={resolvedSalesInvoices}
             walletTransactions={walletTransactions}
-            customerTitle={settings.customerTitle || 'مهمان'}
-            onSaveGuest={handleSaveGuest}
-            onDeleteGuest={handleDeleteGuest}
-            onRecordWalletTransaction={handleRecordWalletTransaction}
-            onViewInvoice={(inv) => setPrintingSalesInvoice(inv)}
-            onIssueInvoiceForGuest={issueInvoiceForGuest}
-          />
-        )}
-
-        {/* Guest profiles: full picture of every guest */}
-        {activeTab === 'guest_profiles' && (
-          <GuestProfilesView
-            guests={guests}
-            salesInvoices={resolvedSalesInvoices}
             categories={categories}
             items={items}
             customerTitle={settings.customerTitle || 'مهمان'}
             onSaveGuest={handleSaveGuest}
+            onDeleteGuest={handleDeleteGuest}
+            onRecordWalletTransaction={handleRecordWalletTransaction}
             onOpenInvoice={(inv) => {
               setEditingSalesInvoice(inv);
               setActiveTab('new_sales_invoice');
