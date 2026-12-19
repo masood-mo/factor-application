@@ -27,7 +27,7 @@ import { getInvoiceUrl } from '../utils/invoiceUrl';
 import { HelpButton } from './HelpButton';
 import { HelpSectionId } from '../constants/helpContent';
 
-type SalesSortKey = 'serialNumber' | 'date' | 'guestName' | 'invoiceKind' | 'totalPayable' | 'status';
+type SalesSortKey = 'serialNumber' | 'date' | 'guestName' | 'invoiceKind' | 'totalDiscountAmount' | 'totalPayable' | 'status';
 
 interface SalesInvoicesListViewProps {
   invoices: SalesInvoice[];
@@ -131,6 +131,8 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
         const ka = a.status === 'PROFORMA' || a.invoiceKind === 'PROFORMA' ? 0 : 1;
         const kb = b.status === 'PROFORMA' || b.invoiceKind === 'PROFORMA' ? 0 : 1;
         cmp = ka - kb;
+      } else if (sortKey === 'totalDiscountAmount') {
+        cmp = (Number(a.totalDiscountAmount) || 0) - (Number(b.totalDiscountAmount) || 0);
       } else if (sortKey === 'totalPayable') {
         cmp = (Number(a.totalPayable) || 0) - (Number(b.totalPayable) || 0);
       } else if (sortKey === 'status') {
@@ -254,6 +256,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             { key: 'date', label: 'تاریخ' },
             { key: 'guestName', label: `نام ${customerTitle}` },
             { key: 'invoiceKind', label: 'نوع فاکتور' },
+            { key: 'totalDiscountAmount', label: 'تخفیف' },
             { key: 'totalPayable', label: 'مبلغ نهایی' },
             { key: 'status', label: 'وضعیت تسویه' }
           ] as const
@@ -327,6 +330,16 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                 <th className="px-3 py-3">
                   <button
                     type="button"
+                    onClick={() => handleSort('totalDiscountAmount')}
+                    className="inline-flex items-center gap-1 hover:text-amber-300 transition-colors cursor-pointer font-bold"
+                  >
+                    <span>تخفیف</span>
+                    {renderSortIcon('totalDiscountAmount')}
+                  </button>
+                </th>
+                <th className="px-3 py-3">
+                  <button
+                    type="button"
                     onClick={() => handleSort('totalPayable')}
                     className="inline-flex items-center gap-1 hover:text-amber-300 transition-colors cursor-pointer font-bold"
                   >
@@ -351,7 +364,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             <tbody className="block md:table-row-group divide-y divide-slate-100">
               {filteredInvoices.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="text-center py-10 text-slate-400">
+                  <td colSpan={9} className="text-center py-10 text-slate-400">
                     هیچ فاکتور فروشی با مشخصات فیلتر شده یافت نشد.
                   </td>
                 </tr>
@@ -394,13 +407,17 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                         <span className="md:hidden block text-[10px] font-bold text-slate-400 mb-0.5">جمع اقلام</span>
                         {formatPersianPrice(inv.totalItemsAmount)}
                       </td>
+                      <td className="order-7 block md:table-cell px-3 py-1 md:py-3 text-rose-600 font-mono font-semibold">
+                        <span className="md:hidden block text-[10px] font-bold text-slate-400 mb-0.5">تخفیف</span>
+                        {formatPersianPrice(inv.totalDiscountAmount || 0)}
+                      </td>
                       <td className="order-5 block md:table-cell px-3 py-1 md:py-3 font-black font-mono text-amber-950 text-sm">
                         <span className="md:hidden block text-[10px] font-bold text-slate-400 mb-0.5">مبلغ نهایی</span>
                         {formatPersianPrice(inv.totalPayable)}
                       </td>
 
                       {/* Paid Toggle Button */}
-                      <td className="order-7 col-span-2 block md:table-cell px-3 py-1 md:py-3 text-right md:text-center" onClick={(e) => e.stopPropagation()}>
+                      <td className="order-8 col-span-2 block md:table-cell px-3 py-1 md:py-3 text-right md:text-center" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           onClick={() => onTogglePaid(inv.id, !isFullyPaid)}
@@ -417,7 +434,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                       </td>
 
                       {/* Row Actions */}
-                      <td className="order-8 col-span-2 block md:table-cell px-3 py-1 md:py-3 text-center border-t border-slate-100 md:border-0 mt-1 md:mt-0" onClick={(e) => e.stopPropagation()}>
+                      <td className="order-9 col-span-2 block md:table-cell px-3 py-1 md:py-3 text-center border-t border-slate-100 md:border-0 mt-1 md:mt-0" onClick={(e) => e.stopPropagation()}>
                         <div className="flex flex-wrap items-center justify-center gap-1">
                           {/* WhatsApp Direct */}
                           <button
