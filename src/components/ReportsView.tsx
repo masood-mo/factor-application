@@ -4,7 +4,9 @@ import {
   PurchaseInvoice,
   Category,
   Item,
-  WagePayment
+  WagePayment,
+  Guest,
+  LodgeSettings
 } from '../types';
 import { formatPersianPrice, numberToWordsPersian } from '../utils/numberToWords';
 import {
@@ -52,10 +54,22 @@ import {
   X,
   Database,
   Download,
-  UploadCloud
+  UploadCloud,
+  BedDouble,
+  Users,
+  Moon,
+  Tag,
+  ChevronDown,
+  ChevronUp,
+  UserPlus
 } from 'lucide-react';
 import { getInvoiceUrl, openInvoiceInNewTab } from '../utils/invoiceUrl';
 import { downloadDatabaseBackup } from '../services/backupService';
+import {
+  buildGuestStayReport,
+  buildRoomOccupancyReport,
+  collectKnownRooms
+} from '../utils/crmHelpers';
 import { HelpButton } from './HelpButton';
 import { HelpSectionId } from '../constants/helpContent';
 
@@ -67,14 +81,17 @@ interface ReportsViewProps {
   purchaseCategories?: Category[];
   purchaseItems?: Item[];
   wagePayments?: WagePayment[];
+  guests?: Guest[];
+  settings?: LodgeSettings;
   customerTitle?: string;
+  initialReportTab?: ReportTabId;
   onViewSalesInvoice?: (invoice: SalesInvoice) => void;
   onViewPurchaseInvoice?: (invoice: PurchaseInvoice) => void;
   onOpenBackupRestore?: () => void;
   onOpenHelp?: (section: HelpSectionId) => void;
 }
 
-type ReportTabId =
+export type ReportTabId =
   | 'PROFIT_LOSS'
   | 'PURCHASE_BY_CATEGORY'
   | 'PURCHASE_BY_ITEM'
@@ -82,7 +99,9 @@ type ReportTabId =
   | 'SALES_BY_ITEM'
   | 'SALES_INVOICES'
   | 'PURCHASE_INVOICES'
-  | 'GUEST_HISTORY';
+  | 'GUEST_HISTORY'
+  | 'ROOMS_REPORT'
+  | 'GUEST_ROOMS_REPORT';
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
   salesInvoices,
@@ -92,7 +111,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   purchaseCategories = [],
   purchaseItems = [],
   wagePayments = [],
+  guests = [],
+  settings,
   customerTitle = 'مهمان',
+  initialReportTab,
   onViewSalesInvoice,
   onViewPurchaseInvoice,
   onOpenBackupRestore,
@@ -100,7 +122,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 }) => {
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
-  const [activeReportTab, setActiveReportTab] = useState<ReportTabId>('PROFIT_LOSS');
+  const [activeReportTab, setActiveReportTab] = useState<ReportTabId>(initialReportTab || 'PROFIT_LOSS');
+
+  useEffect(() => {
+    if (initialReportTab) {
+      setActiveReportTab(initialReportTab);
+    }
+  }, [initialReportTab]);
 
   // Search queries for individual report tables
   const [searchPurchaseCat, setSearchPurchaseCat] = useState('');
@@ -108,6 +136,100 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [searchSalesCat, setSearchSalesCat] = useState('');
   const [searchSalesItem, setSearchSalesItem] = useState('');
   const [selectedGuestName, setSelectedGuestName] = useState<string>('');
+
+  // Stay / Rooms reports state
+  const [expandedRoomName, setExpandedRoomName] = useState<string | null>(null);
+  const [expandedGuestStayId, setExpandedGuestStayId] = useState<string | null>(null);
+  const [searchRoomReport, setSearchRoomReport] = useState('');
+  const [searchGuestRooms, setSearchGuestRooms] = useState('');
+
+  const knownRooms = useMemo(
+    () => collectKnownRooms(settings || ({} as LodgeSettings), salesInvoices),
+    [settings, salesInvoices]
+  );
+
+  const roomOccupancyRows = useMemo(
+    () => buildRoomOccupancyReport(salesInvoices, startDate, endDate, knownRooms),
+    [salesInvoices, startDate, endDate, knownRooms]
+  );
+
+  const filteredRoomOccupancyRows = useMemo(() => {
+    const q = normalizePersianText(searchRoomReport);
+    if (!q) return roomOccupancyRows;
+    return roomOccupancyRows.filter(
+      (r) =>
+        normalizePersianText(r.roomName).includes(q) ||
+        r.stays.some(
+          (s) =>
+            normalizePersianText(s.guestName).includes(q) ||
+            normalizePersianText(s.internalNotes).includes(q) ||
+            s.behaviorTags.some((t) => normalizePersianText(t).includes(q))
+        )
+    );
+  }, [roomOccupancyRows, searchRoomReport]);
+
+  const guestStayRows = useMemo(
+    () => buildGuestStayReport(guests, salesInvoices, startDate, endDate),
+    [guests, salesInvoices, startDate, endDate]
+  );
+
+  const filteredGuestStayRows = useMemo(() => {
+    const q = normalizePersianText(searchGuestRooms);
+    if (!q) return guestStayRows;
+    return guestStayRows.filter(
+      (g) =>
+        normalizePersianText(g.guestName).includes(q) ||
+        normalizePersianText(g.referrer).includes(q) ||
+        normalizePersianText(g.city).includes(q) ||
+        normalizePersianText(g.internalNotesCombined).includes(q) ||
+        g.allRooms.some((r) => normalizePersianText(r).includes(q)) ||
+        g.behaviorTags.some((t) => normalizePersianText(t).includes(q))
+    );
+  }, [guestStayRows, searchGuestRooms]);
+
+  const isStayReportTab = activeReportTab === 'ROOMS_REPORT' || activeReportTab === 'GUEST_ROOMS_REPORT';
+
+  const handleExportRoomsExcel = () => {
+    const data = filteredRoomOccupancyRows.map((r) => ({
+      roomName: r.roomName,
+      staysCount: r.staysCount,
+      uniqueGuestsCount: r.uniqueGuestsCount,
+      totalNights: r.totalNights,
+      totalRevenue: r.totalRevenue
+    }));
+    const cols: ExcelColumn<(typeof data)[number]>[] = [
+      { header: 'نام اتاق', key: 'roomName', width: 20 },
+      { header: 'تعداد پذیرش / فاکتور', key: 'staysCount', width: 16 },
+      { header: `تعداد ${customerTitle} یکتا`, key: 'uniqueGuestsCount', width: 16 },
+      { header: 'مجموع شب اقامت', key: 'totalNights', width: 16 },
+      { header: 'جمع مبلغ فاکتور (تومان)', key: 'totalRevenue', width: 22 }
+    ];
+    exportTableToExcel(data, cols, `گزارش_اتاق‌ها_${startDate || 'همه'}_${endDate || 'همه'}`, 'گزارش اتاق‌ها');
+  };
+
+  const handleExportGuestRoomsExcel = () => {
+    const data = filteredGuestStayRows.map((g) => ({
+      guestName: g.guestName,
+      phone: g.phone,
+      referrer: g.referrer,
+      staysCount: g.staysCount,
+      totalNights: g.totalNights,
+      rooms: g.roomsBreakdown.map((b) => `${b.roomName} (×${b.count})`).join('، '),
+      tags: g.behaviorTags.join('، '),
+      lastStayDate: g.lastStayDate
+    }));
+    const cols: ExcelColumn<(typeof data)[number]>[] = [
+      { header: `نام ${customerTitle}`, key: 'guestName', width: 22 },
+      { header: 'تلفن', key: 'phone', width: 16 },
+      { header: 'معرف', key: 'referrer', width: 18 },
+      { header: 'دفعات اقامت / فاکتور', key: 'staysCount', width: 16 },
+      { header: 'مجموع شب‌ها', key: 'totalNights', width: 14 },
+      { header: 'اتاق‌ها', key: 'rooms', width: 28 },
+      { header: 'تگ‌های رفتار', key: 'tags', width: 24 },
+      { header: 'آخرین تاریخ', key: 'lastStayDate', width: 16 }
+    ];
+    exportTableToExcel(data, cols, `گزارش_اتاق‌های_${customerTitle}ان_${startDate || 'همه'}_${endDate || 'همه'}`, 'اتاق‌های مهمانان');
+  };
 
   // 1. Filtered sales invoices in date range
   const filteredSales = useMemo(() => {
@@ -1043,6 +1165,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       {/* ========================================================================= */}
       {/* REQUIREMENT (ج): CATEGORY INCLUSION SELECTORS BEFORE KPI CARDS            */}
       {/* ========================================================================= */}
+      {!isStayReportTab && (
+      <>
       <div className="bg-gradient-to-br from-amber-50/70 via-stone-50 to-amber-50/40 rounded-3xl p-5 border border-amber-900/20 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-900/15 pb-3">
           <div>
@@ -1243,11 +1367,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
       </div>
+      </>
+      )}
 
-      {/* Reports Navigation Tabs (Requirement الف) */}
+      {/* Reports Navigation Tabs */}
       <div className="bg-white rounded-3xl p-1.5 border border-amber-900/15 shadow-xs flex flex-wrap gap-1.5">
         {[
           { id: 'PROFIT_LOSS', label: 'تراز سود و زیان و نمودار', icon: PieIcon },
+          { id: 'ROOMS_REPORT', label: 'گزارش اتاق‌ها و اقامت', icon: BedDouble },
+          { id: 'GUEST_ROOMS_REPORT', label: `اتاق‌های ${customerTitle}ان`, icon: Users },
           { id: 'PURCHASE_BY_CATEGORY', label: 'گزارش خرید بر اساس دسته‌بندی کالاها', icon: Folder },
           { id: 'PURCHASE_BY_ITEM', label: 'گزارش خرید بر اساس اقلام کالا', icon: Package },
           { id: 'SALES_BY_CATEGORY', label: 'گزارش فروش بر اساس دسته‌بندی کالا', icon: Layers },
@@ -2215,6 +2343,397 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <p className="text-xs text-slate-400">
                 لطفاً نام {customerTitle} را جهت مشاهده سابقه حضور و فاکتورهای وی وارد کنید.
               </p>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* 9. ROOMS OCCUPANCY REPORT                                                 */}
+        {/* ========================================================================= */}
+        {activeReportTab === 'ROOMS_REPORT' && (
+          <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="space-y-0.5">
+                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <BedDouble className="w-5 h-5 text-amber-800" />
+                  گزارش اتاق‌ها و اقامت در بازه زمانی
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  تعداد پذیرش، {customerTitle}ان یکتا و شب‌های اقامت هر اتاق (بر اساس تاریخ ورود یا تاریخ فاکتور)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportRoomsExcel}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>خروجی اکسل</span>
+              </button>
+            </div>
+
+            {/* Summary KPIs */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="bg-amber-50/70 border border-amber-200/70 rounded-2xl p-3">
+                <span className="text-[11px] text-slate-500 font-bold block">تعداد اتاق‌ها</span>
+                <span className="text-lg font-black font-mono text-amber-950">{filteredRoomOccupancyRows.length}</span>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3">
+                <span className="text-[11px] text-slate-500 font-bold block">کل پذیرش‌ها</span>
+                <span className="text-lg font-black font-mono text-slate-900">
+                  {filteredRoomOccupancyRows.reduce((s, r) => s + r.staysCount, 0)}
+                </span>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3">
+                <span className="text-[11px] text-slate-500 font-bold block">جمع شب اقامت</span>
+                <span className="text-lg font-black font-mono text-slate-900">
+                  {filteredRoomOccupancyRows.reduce((s, r) => s + r.totalNights, 0)}
+                </span>
+              </div>
+              <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3">
+                <span className="text-[11px] text-emerald-700 font-bold block">جمع مبالغ فاکتور</span>
+                <span className="text-sm sm:text-base font-black font-mono text-emerald-950">
+                  {formatPersianPrice(filteredRoomOccupancyRows.reduce((s, r) => s + r.totalRevenue, 0))} ت
+                </span>
+              </div>
+            </div>
+
+            <div className="relative max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+              <input
+                type="text"
+                value={searchRoomReport}
+                onChange={(e) => setSearchRoomReport(e.target.value)}
+                placeholder="جستجوی نام اتاق، مهمان، تگ یا یادداشت داخلی..."
+                className="w-full pr-9 pl-8 py-2 border border-slate-300 rounded-xl text-xs bg-slate-50/50 focus:ring-2 focus:ring-amber-700/20 focus:border-amber-700 outline-hidden"
+              />
+              {searchRoomReport && (
+                <button
+                  type="button"
+                  onClick={() => setSearchRoomReport('')}
+                  className="absolute left-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {filteredRoomOccupancyRows.length === 0 ? (
+              <div className="text-center py-10 text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
+                هنوز اتاقی تعریف نشده یا اقامتی در این بازه زمانی ثبت نشده است.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredRoomOccupancyRows.map((row) => {
+                  const isExpanded = expandedRoomName === row.roomName;
+                  return (
+                    <div
+                      key={row.roomName}
+                      className="border border-slate-200 rounded-2xl overflow-hidden bg-white"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setExpandedRoomName(isExpanded ? null : row.roomName)}
+                        className="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-amber-50/40 transition-colors cursor-pointer text-right"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center shrink-0">
+                            <BedDouble className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-black text-slate-900">{row.roomName}</p>
+                            <p className="text-[11px] text-slate-500">
+                              {row.uniqueGuestsCount} {customerTitle} یکتا
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3 text-xs">
+                          <span className="bg-slate-100 text-slate-800 px-2.5 py-1 rounded-lg font-bold">
+                            {row.staysCount} پذیرش
+                          </span>
+                          <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 px-2.5 py-1 rounded-lg font-bold">
+                            <Moon className="w-3.5 h-3.5" />
+                            {row.totalNights} شب
+                          </span>
+                          <span className="font-mono font-black text-emerald-800">
+                            {formatPersianPrice(row.totalRevenue)} ت
+                          </span>
+                          {isExpanded ? (
+                            <ChevronUp className="w-4 h-4 text-slate-400" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-slate-400" />
+                          )}
+                        </div>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="border-t border-slate-100 bg-slate-50/60 p-3 space-y-2">
+                          {row.stays.length === 0 ? (
+                            <p className="text-xs text-slate-400 text-center py-3">
+                              در این بازه زمانی اقامتی برای این اتاق ثبت نشده است.
+                            </p>
+                          ) : (
+                            row.stays.map((st) => (
+                              <div
+                                key={`${row.roomName}-${st.invoiceId}`}
+                                className="bg-white border border-slate-200/80 rounded-xl p-3 flex flex-col gap-1.5 text-xs"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-black text-slate-900">{st.guestName}</span>
+                                    <span className="text-slate-500">{formatPersianDate(st.stayDate)}</span>
+                                    {st.nights > 0 && (
+                                      <span className="bg-amber-50 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                                        {st.nights} شب
+                                      </span>
+                                    )}
+                                    {st.isProforma && (
+                                      <span className="bg-sky-50 text-sky-800 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                                        پیش‌فاکتور
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono font-bold text-slate-700">
+                                      #{st.serialNumber}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenSalesInvoice(st.invoiceId)}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-800 hover:bg-amber-900 text-white text-[10px] font-bold cursor-pointer"
+                                    >
+                                      <Eye className="w-3 h-3" />
+                                      مشاهده
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {(st.behaviorTags.length > 0 || st.internalNotes) && (
+                                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
+                                    {st.behaviorTags.map((t) => (
+                                      <span
+                                        key={t}
+                                        className="inline-flex items-center gap-0.5 bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[10px] font-bold"
+                                      >
+                                        <Tag className="w-2.5 h-2.5" />
+                                        {t}
+                                      </span>
+                                    ))}
+                                    {st.internalNotes && (
+                                      <span className="text-[11px] text-slate-600 italic">
+                                        یادداشت داخلی: {st.internalNotes}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* 10. GUEST ROOMS & STAY HISTORY REPORT                                     */}
+        {/* ========================================================================= */}
+        {activeReportTab === 'GUEST_ROOMS_REPORT' && (
+          <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="space-y-0.5">
+                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <Users className="w-5 h-5 text-amber-800" />
+                  گزارش اتاق‌ها و تگ‌های هر {customerTitle}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  مشخص می‌کند هر {customerTitle} چند بار اقامت داشته و در کدام اتاق‌ها حضور داشته است
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportGuestRoomsExcel}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>خروجی اکسل</span>
+              </button>
+            </div>
+
+            <div className="relative max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+              <input
+                type="text"
+                value={searchGuestRooms}
+                onChange={(e) => setSearchGuestRooms(e.target.value)}
+                placeholder={`جستجوی ${customerTitle}، اتاق، معرف، تگ رفتار یا یادداشت داخلی...`}
+                className="w-full pr-9 pl-8 py-2 border border-slate-300 rounded-xl text-xs bg-slate-50/50 focus:ring-2 focus:ring-amber-700/20 focus:border-amber-700 outline-hidden"
+              />
+              {searchGuestRooms && (
+                <button
+                  type="button"
+                  onClick={() => setSearchGuestRooms('')}
+                  className="absolute left-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {filteredGuestStayRows.length === 0 ? (
+              <div className="text-center py-10 text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
+                موردی در این بازه زمانی یافت نشد.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredGuestStayRows.map((row) => {
+                  const isExpanded = expandedGuestStayId === row.guestId;
+                  return (
+                    <div
+                      key={row.guestId}
+                      className="border border-slate-200 rounded-2xl overflow-hidden bg-white"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setExpandedGuestStayId(isExpanded ? null : row.guestId)}
+                        className="w-full px-4 py-3 flex flex-col gap-2 hover:bg-amber-50/40 transition-colors cursor-pointer text-right"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-black text-slate-900">{row.guestName}</span>
+                            {row.phone && (
+                              <span className="text-[11px] font-mono text-slate-500" dir="ltr">
+                                {row.phone}
+                              </span>
+                            )}
+                            {row.city && (
+                              <span className="text-[11px] text-slate-500">• {row.city}</span>
+                            )}
+                            {row.referrer && (
+                              <span className="inline-flex items-center gap-1 bg-sky-50 text-sky-800 border border-sky-200 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                                <UserPlus className="w-2.5 h-2.5" />
+                                {row.referrer}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="bg-slate-100 text-slate-800 px-2.5 py-1 rounded-lg font-bold">
+                              {row.staysCount} بار / فاکتور
+                            </span>
+                            {row.totalNights > 0 && (
+                              <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 px-2.5 py-1 rounded-lg font-bold">
+                                <Moon className="w-3.5 h-3.5" />
+                                {row.totalNights} شب
+                              </span>
+                            )}
+                            {row.lastStayDate && (
+                              <span className="text-[11px] text-slate-500">
+                                آخرین: {formatPersianDate(row.lastStayDate)}
+                              </span>
+                            )}
+                            {isExpanded ? (
+                              <ChevronUp className="w-4 h-4 text-slate-400" />
+                            ) : (
+                              <ChevronDown className="w-4 h-4 text-slate-400" />
+                            )}
+                          </div>
+                        </div>
+
+                        {(row.roomsBreakdown.length > 0 || row.behaviorTags.length > 0) && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {row.roomsBreakdown.map((rm) => (
+                              <span
+                                key={rm.roomName}
+                                className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-lg text-[11px] font-bold"
+                              >
+                                <BedDouble className="w-3 h-3" />
+                                {rm.roomName}
+                                {rm.count > 1 && <span className="font-mono text-[10px]">×{rm.count}</span>}
+                              </span>
+                            ))}
+                            {row.behaviorTags.map((t) => (
+                              <span
+                                key={t}
+                                className="inline-flex items-center gap-0.5 bg-slate-100 text-slate-700 px-2 py-0.5 rounded-lg text-[11px] font-bold"
+                              >
+                                <Tag className="w-3 h-3" />
+                                {t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </button>
+
+                      {isExpanded && (
+                        <div className="border-t border-slate-100 bg-slate-50/60 p-3 space-y-2">
+                          {row.stays.map((st) => (
+                            <div
+                              key={st.invoiceId}
+                              className="bg-white border border-slate-200/80 rounded-xl p-3 flex flex-col gap-1.5 text-xs"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-bold text-slate-800">{formatPersianDate(st.stayDate)}</span>
+                                  <span className="font-mono text-amber-900 font-bold">#{st.serialNumber}</span>
+                                  {st.nights > 0 && (
+                                    <span className="text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded">
+                                      {st.nights} شب
+                                    </span>
+                                  )}
+                                  {st.rooms.map((rm) => (
+                                    <span
+                                      key={rm}
+                                      className="text-[10px] font-bold bg-amber-100/70 text-amber-950 px-1.5 py-0.5 rounded"
+                                    >
+                                      {rm}
+                                    </span>
+                                  ))}
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono font-bold text-slate-900">
+                                    {formatPersianPrice(st.totalPayable)} ت
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenSalesInvoice(st.invoiceId)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-800 hover:bg-amber-900 text-white text-[10px] font-bold cursor-pointer"
+                                  >
+                                    <Eye className="w-3 h-3" />
+                                    فاکتور
+                                  </button>
+                                </div>
+                              </div>
+                              {(st.behaviorTags.length > 0 || st.internalNotes) && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
+                                  {st.behaviorTags.map((t) => (
+                                    <span
+                                      key={t}
+                                      className="text-[10px] font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded"
+                                    >
+                                      #{t}
+                                    </span>
+                                  ))}
+                                  {st.internalNotes && (
+                                    <span className="text-[11px] text-slate-600 italic">
+                                      یادداشت داخلی: {st.internalNotes}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}

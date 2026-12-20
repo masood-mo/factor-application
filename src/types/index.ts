@@ -32,6 +32,9 @@ export interface LodgeSettings {
   investorSharePercent: number; // e.g. 30%
   investorExemptCategoryIds: string[]; // categories exempt from investor profit calculation
   invoiceTemplate?: InvoiceTemplateId; // 'detailed' | 'compact' | 'minimal'
+  rooms?: string[]; // اتاق‌های اقامتگاه
+  behaviorTags?: string[]; // تگ‌های قابل انتخاب رفتار مهمان
+  referralSources?: string[]; // منابع معرفی مهمان (مثل اینستاگرام، سایت رزرو، ...)
 }
 
 export type InvoiceTemplateId = 'detailed' | 'compact' | 'minimal';
@@ -123,6 +126,9 @@ export interface Guest {
   description?: string; // notes / dietary / preferences
   walletBalance: number;
   tags?: string[];
+  referrer?: string; // نام معرف (مهمان قبلی یا منبع معرفی مثل اینستاگرام)
+  referrerType?: 'GUEST' | 'SOURCE';
+  referrerGuestId?: string;
   createdAt: string;
 }
 
@@ -223,6 +229,12 @@ export interface SalesInvoice {
   remainingBalance: number;
   paid: boolean;
   paymentDate?: string;
+  // Optional internal stay / CRM metadata (never printed on guest invoice)
+  stayRooms?: string[]; // اتاق‌های انتخاب‌شده برای این اقامت
+  internalGuestNotes?: string; // توضیحات داخلی درباره مهمانان (در پرینت فاکتور نمایش داده نمی‌شود)
+  checkInDate?: string; // تاریخ ورود مهمان (YYYY/MM/DD)
+  stayNights?: number; // تعداد شب اقامت
+  guestBehaviorTags?: string[]; // تگ‌های رفتار مهمان در این اقامت
   createdAt: string;
   updatedAt?: string;
 }
@@ -281,6 +293,7 @@ export type ActiveTab =
   | 'purchase_items_catalog'
   | 'guests_list'
   | 'guest_profiles'
+  | 'customer_club'
   | 'cheques_list'
   | 'wages_list'
   | 'investor_payouts'

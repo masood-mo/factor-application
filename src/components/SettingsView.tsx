@@ -2,8 +2,12 @@ import React, { useState } from 'react';
 import { LodgeSettings, BudgetRowConfig, Category, WageCategory } from '../types';
 import { wagePercentageOf } from '../utils/wageBudget';
 import { DEFAULT_PURCHASE_CATEGORIES } from '../services/dbService';
+import { DEFAULT_BEHAVIOR_TAGS, DEFAULT_REFERRAL_SOURCES } from '../utils/crmHelpers';
 import {
   Building2,
+  BedDouble,
+  Tag,
+  UserPlus,
   CreditCard,
   Percent,
   Ruler,
@@ -115,10 +119,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       settings.whatsappTemplate ||
       settings.whatsappShareTemplate ||
       'دوست گرامی با احترام، فاکتور شما به پیوست تقدیم می‌گردد:',
-    budgetRows: initialBudgetRows
+    budgetRows: initialBudgetRows,
+    rooms: settings.rooms || [],
+    behaviorTags: settings.behaviorTags && settings.behaviorTags.length > 0 ? settings.behaviorTags : DEFAULT_BEHAVIOR_TAGS,
+    referralSources: settings.referralSources && settings.referralSources.length > 0 ? settings.referralSources : DEFAULT_REFERRAL_SOURCES,
   });
 
   const [newUnit, setNewUnit] = useState<string>('');
+  const [newRoom, setNewRoom] = useState<string>('');
+  const [newBehaviorTag, setNewBehaviorTag] = useState<string>('');
+  const [newReferralSource, setNewReferralSource] = useState<string>('');
   const [saving, setSaving] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string>('');
 
@@ -170,6 +180,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ...prev,
       units: prev.units.filter((u) => u !== unitToRemove)
     }));
+  };
+
+  const handleAddRoom = () => {
+    const trimmed = newRoom.trim();
+    const current = formData.rooms || [];
+    if (trimmed && !current.includes(trimmed)) {
+      setFormData((prev) => ({ ...prev, rooms: [...(prev.rooms || []), trimmed] }));
+      setNewRoom('');
+    }
+  };
+
+  const handleRemoveRoom = (roomToRemove: string) => {
+    setFormData((prev) => ({ ...prev, rooms: (prev.rooms || []).filter((r) => r !== roomToRemove) }));
+  };
+
+  const handleAddBehaviorTag = () => {
+    const trimmed = newBehaviorTag.trim();
+    const current = formData.behaviorTags || [];
+    if (trimmed && !current.includes(trimmed)) {
+      setFormData((prev) => ({ ...prev, behaviorTags: [...(prev.behaviorTags || []), trimmed] }));
+      setNewBehaviorTag('');
+    }
+  };
+
+  const handleRemoveBehaviorTag = (tagToRemove: string) => {
+    setFormData((prev) => ({ ...prev, behaviorTags: (prev.behaviorTags || []).filter((t) => t !== tagToRemove) }));
+  };
+
+  const handleAddReferralSource = () => {
+    const trimmed = newReferralSource.trim();
+    const current = formData.referralSources || [];
+    if (trimmed && !current.includes(trimmed)) {
+      setFormData((prev) => ({ ...prev, referralSources: [...(prev.referralSources || []), trimmed] }));
+      setNewReferralSource('');
+    }
+  };
+
+  const handleRemoveReferralSource = (sourceToRemove: string) => {
+    setFormData((prev) => ({ ...prev, referralSources: (prev.referralSources || []).filter((s) => s !== sourceToRemove) }));
   };
 
   // Budget Row Management - update percentage
@@ -754,6 +803,157 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </button>
               </span>
             ))}
+          </div>
+        </div>
+
+        {/* Rooms Configuration (الف) */}
+        <div className="bg-white rounded-3xl p-6 border border-amber-900/15 shadow-xs space-y-4">
+          <div className="pb-2 border-b border-slate-100">
+            <h3 className="text-sm font-bold text-amber-950 flex items-center gap-2">
+              <BedDouble className="w-4 h-4 text-amber-800" />
+              نام اتاق‌های اقامتگاه
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-1">
+              اتاق‌های تعریف‌شده در این بخش در پایین فاکتورهای فروش و گزارش اقامت اتاق‌ها نمایش داده می‌شوند.
+            </p>
+          </div>
+
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={newRoom}
+              onChange={(e) => setNewRoom(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddRoom())}
+              placeholder="نام اتاق جدید (مثال: اتاق آفتاب، سوئیت شاه‌نشین، اتاق ترنج)"
+              className="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700 outline-hidden"
+            />
+            <button
+              type="button"
+              onClick={handleAddRoom}
+              className="bg-amber-800 hover:bg-amber-900 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer transition-all"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              افزودن
+            </button>
+          </div>
+
+          {(formData.rooms || []).length === 0 ? (
+            <p className="text-xs text-slate-400">هنوز اتاقی تعریف نشده است.</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pt-1">
+              {(formData.rooms || []).map((room) => (
+                <span
+                  key={room}
+                  className="inline-flex items-center gap-1.5 bg-indigo-50 text-indigo-900 border border-indigo-200 px-3 py-1 rounded-xl text-xs font-bold"
+                >
+                  <BedDouble className="w-3 h-3 text-indigo-600" />
+                  {room}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveRoom(room)}
+                    className="text-indigo-400 hover:text-rose-600 cursor-pointer"
+                    title="حذف اتاق"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Behavior Tags & Referral Sources */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Behavior Tags */}
+          <div className="bg-white rounded-3xl p-6 border border-amber-900/15 shadow-xs space-y-4">
+            <h3 className="text-sm font-bold text-amber-950 pb-2 border-b border-slate-100 flex items-center gap-2">
+              <Tag className="w-4 h-4 text-amber-800" />
+              تگ‌های رفتار مهمان
+            </h3>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newBehaviorTag}
+                onChange={(e) => setNewBehaviorTag(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddBehaviorTag())}
+                placeholder="مثال: سکوت، تعامل، خانوادگی"
+                className="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700 outline-hidden"
+              />
+              <button
+                type="button"
+                onClick={handleAddBehaviorTag}
+                className="bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                افزودن
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+              {(formData.behaviorTags || []).map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-950 border border-amber-200 px-2.5 py-1 rounded-full text-xs font-semibold"
+                >
+                  {tag}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveBehaviorTag(tag)}
+                    className="text-amber-500 hover:text-rose-600 cursor-pointer"
+                    title="حذف تگ"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Referral Sources */}
+          <div className="bg-white rounded-3xl p-6 border border-amber-900/15 shadow-xs space-y-4">
+            <h3 className="text-sm font-bold text-amber-950 pb-2 border-b border-slate-100 flex items-center gap-2">
+              <UserPlus className="w-4 h-4 text-emerald-700" />
+              منابع معرفی مهمان
+            </h3>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newReferralSource}
+                onChange={(e) => setNewReferralSource(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddReferralSource())}
+                placeholder="مثال: اینستاگرام، سایت رزرو، هوش مصنوعی"
+                className="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700 outline-hidden"
+              />
+              <button
+                type="button"
+                onClick={handleAddReferralSource}
+                className="bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                افزودن
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+              {(formData.referralSources || []).map((src) => (
+                <span
+                  key={src}
+                  className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-900 border border-emerald-200 px-2.5 py-1 rounded-full text-xs font-semibold"
+                >
+                  {src}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveReferralSource(src)}
+                    className="text-emerald-500 hover:text-rose-600 cursor-pointer"
+                    title="حذف منبع"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
           </div>
         </div>
 

@@ -37,6 +37,7 @@ import {
   sameInvoiceIdentity
 } from '../utils/guestSync';
 import { resolveSalesInvoicesWithCatalog } from '../utils/categorySync';
+import { DEFAULT_BEHAVIOR_TAGS, DEFAULT_REFERRAL_SOURCES } from '../utils/crmHelpers';
 
 const SETTINGS_DOC = 'general';
 
@@ -122,6 +123,9 @@ export const DEFAULT_SETTINGS: LodgeSettings = {
   investorSharePercent: 35,
   investorExemptCategoryIds: ['cat-3'],
   invoiceTemplate: 'detailed',
+  rooms: [],
+  behaviorTags: DEFAULT_BEHAVIOR_TAGS,
+  referralSources: DEFAULT_REFERRAL_SOURCES,
 };
 
 export const DEFAULT_CATEGORIES: Category[] = [
@@ -988,6 +992,9 @@ export async function saveGuest(guest: Partial<Guest>, options: SaveGuestOptions
     description: guest.description || '',
     walletBalance: Number(guest.walletBalance) || 0,
     tags: guest.tags || [],
+    referrer: guest.referrer || '',
+    referrerType: guest.referrerType || (guest.referrerGuestId ? 'GUEST' : guest.referrer ? 'SOURCE' : undefined),
+    referrerGuestId: guest.referrerGuestId || '',
     createdAt: guest.createdAt || getCurrentJalaliDate()
   };
   const list = getLocalCache<Guest[]>('guests', DEFAULT_GUESTS);
@@ -1548,6 +1555,13 @@ export async function saveSalesInvoice(
     remainingBalance,
     paid: isFullyPaid,
     paymentDate: isFullyPaid ? invoice.paymentDate || getCurrentJalaliDate() : '',
+    stayRooms: Array.isArray(invoice.stayRooms) ? invoice.stayRooms : [],
+    internalGuestNotes: invoice.internalGuestNotes || '',
+    checkInDate: invoice.checkInDate || '',
+    stayNights: invoice.stayNights !== undefined && invoice.stayNights !== null && Number(invoice.stayNights) > 0
+      ? Number(invoice.stayNights)
+      : undefined,
+    guestBehaviorTags: Array.isArray(invoice.guestBehaviorTags) ? invoice.guestBehaviorTags : [],
     createdAt: invoice.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };

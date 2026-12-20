@@ -102,10 +102,16 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
   const filteredInvoices = useMemo(() => {
     const filtered = invoices.filter((inv) => {
       const matchesDate = isDateInRange(inv.date, startDate, endDate);
+      const qLower = searchQuery.toLowerCase();
       const matchesSearch =
-        inv.guestName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        inv.serialNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (inv.guestPhone && inv.guestPhone.includes(searchQuery));
+        !searchQuery.trim() ||
+        inv.guestName.toLowerCase().includes(qLower) ||
+        inv.serialNumber.toLowerCase().includes(qLower) ||
+        (inv.guestPhone && inv.guestPhone.includes(searchQuery)) ||
+        (inv.checkInDate && inv.checkInDate.includes(searchQuery)) ||
+        (inv.internalGuestNotes && inv.internalGuestNotes.toLowerCase().includes(qLower)) ||
+        (Array.isArray(inv.stayRooms) && inv.stayRooms.some((r) => r.toLowerCase().includes(qLower))) ||
+        (Array.isArray(inv.guestBehaviorTags) && inv.guestBehaviorTags.some((t) => t.toLowerCase().includes(qLower)));
 
       let matchesStatus = true;
       if (statusFilter === 'PAID') matchesStatus = isInvoiceSettled(inv);
@@ -213,7 +219,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
           </label>
           <input
             type="text"
-            placeholder={`جستجو بر اساس نام ${customerTitle}، سریال فاکتور یا شماره تلفن...`}
+            placeholder={`نام ${customerTitle}، سریال، اتاق، تگ رفتاری یا یادداشت داخلی...`}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700 outline-hidden"
@@ -394,6 +400,25 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                           <span className="block text-[10px] text-slate-400 font-normal font-mono">
                             {inv.guestPhone}
                           </span>
+                        )}
+                        {((inv.stayRooms && inv.stayRooms.length > 0) || (inv.guestBehaviorTags && inv.guestBehaviorTags.length > 0) || (inv.stayNights && inv.stayNights > 0)) && (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {inv.stayRooms?.map((room) => (
+                              <span key={room} className="text-[9px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 px-1.5 py-0.2 rounded">
+                                {room}
+                              </span>
+                            ))}
+                            {inv.stayNights && inv.stayNights > 0 ? (
+                              <span className="text-[9px] font-bold bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded">
+                                {inv.stayNights} شب
+                              </span>
+                            ) : null}
+                            {inv.guestBehaviorTags?.slice(0, 3).map((tag) => (
+                              <span key={tag} className="text-[9px] font-bold bg-amber-50 text-amber-900 border border-amber-200 px-1.5 py-0.2 rounded-full">
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
                         )}
                       </td>
                       <td className="order-2 block md:table-cell px-3 py-1 md:py-3 text-left md:text-right">

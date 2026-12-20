@@ -25,10 +25,14 @@ import {
   Award,
   Database,
   Info,
-  HelpCircle
+  HelpCircle,
+  BedDouble,
+  HeartHandshake
 } from 'lucide-react';
 import { getChequeAlarmStatus, formatPersianDate, getCurrentJalaliDate } from '../utils/persianDate';
 import { APP_INFO } from '../constants/appInfo';
+
+export type HeaderReportSubTab = 'PROFIT_LOSS' | 'ROOMS_REPORT' | 'GUEST_ROOMS_REPORT';
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -37,6 +41,7 @@ interface HeaderProps {
   cheques?: Cheque[];
   onOpenBackupRestore?: () => void;
   onOpenHelp?: () => void;
+  onNavigateReport?: (subTab: HeaderReportSubTab) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -45,7 +50,8 @@ export const Header: React.FC<HeaderProps> = ({
   settings,
   cheques = [],
   onOpenBackupRestore,
-  onOpenHelp
+  onOpenHelp,
+  onNavigateReport
 }) => {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isInstallable, setIsInstallable] = useState<boolean>(false);
@@ -122,12 +128,16 @@ export const Header: React.FC<HeaderProps> = ({
       id: 'guests_group',
       title: `${customerTitle}‌ها`,
       icon: Users,
-      directTab: 'guests_list' as ActiveTab,
       subItems: [
         {
           id: 'guests_list' as ActiveTab,
-          label: `${customerTitle}‌ها`,
+          label: `فهرست و پروفایل ${customerTitle}‌ها`,
           icon: Users
+        },
+        {
+          id: 'customer_club' as ActiveTab,
+          label: 'باشگاه مشتریان و پیام‌رسانی',
+          icon: HeartHandshake
         }
       ]
     },
@@ -178,19 +188,39 @@ export const Header: React.FC<HeaderProps> = ({
       ]
     },
     {
+      id: 'reports_group',
+      title: 'گزارش‌ها',
+      icon: BarChart3,
+      subItems: [
+        {
+          id: 'report_profit_loss' as any,
+          label: 'گزارش‌های مالی و سود و زیان',
+          icon: BarChart3,
+          reportSubTab: 'PROFIT_LOSS' as HeaderReportSubTab
+        },
+        {
+          id: 'report_rooms' as any,
+          label: 'گزارش اتاق‌ها و اقامت',
+          icon: BedDouble,
+          reportSubTab: 'ROOMS_REPORT' as HeaderReportSubTab
+        },
+        {
+          id: 'report_guest_rooms' as any,
+          label: `اتاق‌های ${customerTitle}‌ها`,
+          icon: Users,
+          reportSubTab: 'GUEST_ROOMS_REPORT' as HeaderReportSubTab
+        }
+      ]
+    },
+    {
       id: 'system_group',
-      title: 'پایه و گزارش',
+      title: 'پایه و تنظیمات',
       icon: FolderOpen,
       subItems: [
         {
           id: 'items_catalog' as ActiveTab,
           label: 'کالا و خدمات',
           icon: List
-        },
-        {
-          id: 'reports' as ActiveTab,
-          label: 'گزارش‌های مالی',
-          icon: BarChart3
         },
         {
           id: 'settings' as ActiveTab,
@@ -219,13 +249,29 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Helper to check if a main menu group is currently active
   const isGroupActive = (category: typeof menuCategories[0]) => {
-    if (category.id === 'guests_group' && (activeTab === 'guests_list' || activeTab === 'guest_profiles')) {
+    if (
+      category.id === 'guests_group' &&
+      (activeTab === 'guests_list' || activeTab === 'guest_profiles' || activeTab === 'customer_club')
+    ) {
+      return true;
+    }
+    if (category.id === 'reports_group' && activeTab === 'reports') {
       return true;
     }
     return category.subItems.some((sub) => sub.id === activeTab);
   };
 
-  const handleSelectTab = (tab: ActiveTab | string) => {
+  const handleSelectTab = (tab: ActiveTab | string, reportSubTab?: HeaderReportSubTab) => {
+    if (reportSubTab) {
+      if (onNavigateReport) {
+        onNavigateReport(reportSubTab);
+      } else {
+        setActiveTab('reports');
+      }
+      setOpenDropdown(null);
+      setMobileMenuOpen(false);
+      return;
+    }
     if (tab === 'backup_restore') {
       if (onOpenBackupRestore) onOpenBackupRestore();
       setOpenDropdown(null);
@@ -328,7 +374,7 @@ export const Header: React.FC<HeaderProps> = ({
                               <button
                                 key={sub.id}
                                 type="button"
-                                onClick={() => handleSelectTab(sub.id)}
+                                onClick={() => handleSelectTab(sub.id, (sub as any).reportSubTab)}
                                 className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-right transition-colors cursor-pointer ${
                                   isSubActive
                                     ? 'bg-amber-100/80 text-amber-950 font-black'
@@ -470,7 +516,7 @@ export const Header: React.FC<HeaderProps> = ({
                           <button
                             key={sub.id}
                             type="button"
-                            onClick={() => handleSelectTab(sub.id)}
+                            onClick={() => handleSelectTab(sub.id, (sub as any).reportSubTab)}
                             className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                               isSubActive
                                 ? 'bg-amber-800 text-white shadow-xs'
@@ -579,7 +625,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all cursor-pointer ${
-              mobileMenuOpen || activeTab === 'guest_profiles' || activeTab === 'guests_list' || activeTab === 'items_catalog' || activeTab === 'reports' || activeTab === 'settings' || activeTab === 'about'
+              mobileMenuOpen || activeTab === 'guest_profiles' || activeTab === 'guests_list' || activeTab === 'customer_club' || activeTab === 'items_catalog' || activeTab === 'reports' || activeTab === 'settings' || activeTab === 'about'
                 ? 'text-amber-800 font-black'
                 : 'text-slate-500 hover:text-slate-800'
             }`}

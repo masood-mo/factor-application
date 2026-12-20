@@ -10,6 +10,7 @@ import {
   CreditCard,
   Calculator,
   Banknote,
+  HeartHandshake,
 } from 'lucide-react';
 import { getChequeAlarmStatus } from '../utils/persianDate';
 
@@ -71,6 +72,11 @@ export const QuickAccessBar: React.FC<QuickAccessBarProps> = ({
       id: 'guests_list',
       label: `${customerTitle}‌ها`,
       icon: Users,
+    },
+    {
+      id: 'customer_club',
+      label: 'باشگاه',
+      icon: HeartHandshake,
     },
     {
       id: 'items_catalog',

@@ -66,7 +66,7 @@ import {
 } from './services/dbService';
 import { getCurrentJalaliDate } from './utils/persianDate';
 
-import { Header } from './components/Header';
+import { Header, HeaderReportSubTab } from './components/Header';
 import { QuickAccessBar } from './components/QuickAccessBar';
 import { SettingsView } from './components/SettingsView';
 import { ItemsCatalogView } from './components/ItemsCatalogView';
@@ -75,8 +75,10 @@ import { PurchaseInvoiceFormView } from './components/PurchaseInvoiceFormView';
 import { SalesInvoicesListView } from './components/SalesInvoicesListView';
 import { PurchaseInvoicesListView } from './components/PurchaseInvoicesListView';
 import { GuestsListView } from './components/GuestsListView';
+import { CustomerClubView } from './components/CustomerClubView';
 import { resolveInvoicesWithGuests } from './utils/guestSync';
 import { resolveSalesInvoicesWithCatalog } from './utils/categorySync';
+import { dedupeStrings } from './utils/crmHelpers';
 import { ChequesListView } from './components/ChequesListView';
 import { WagesListView } from './components/WagesListView';
 import { InvestorPayoutsView } from './components/InvestorPayoutsView';
@@ -97,6 +99,7 @@ const TAB_HELP_MAP: Partial<Record<ActiveTab, HelpSectionId>> = {
   purchase_invoices_list: 'purchase_invoices_list',
   guests_list: 'guests',
   guest_profiles: 'guests',
+  customer_club: 'customer_club',
   cheques_list: 'cheques',
   wages_list: 'wages',
   investor_payouts: 'investor_payouts',
@@ -156,6 +159,15 @@ export default function App() {
     isOpen: false,
     section: 'sales_invoice_form'
   });
+  const [reportsSubTab, setReportsSubTab] = useState<HeaderReportSubTab>('PROFIT_LOSS');
+  const [selectedGuestIdForClub, setSelectedGuestIdForClub] = useState<string | null>(null);
+
+  const navigateToReport = (subTab: HeaderReportSubTab) => {
+    setReportsSubTab(subTab);
+    setEditingSalesInvoice(null);
+    setEditingPurchaseInvoice(null);
+    setActiveTab('reports');
+  };
 
   const openHelp = (section?: HelpSectionId) => {
     setHelpModalState({
@@ -269,10 +281,40 @@ export default function App() {
     }
   }, [settings.lodgeLogo]);
 
-  // Handlers for Settings
+  // Handlers for Settings (non-destructive merge for rooms/tags/referral sources)
   const handleSaveSettings = async (newSettings: LodgeSettings) => {
     await saveSettings(newSettings);
     setSettings(newSettings);
+  };
+
+  const handleAddRoom = async (room: string) => {
+    const trimmed = room.trim();
+    if (!trimmed) return;
+    const nextRooms = dedupeStrings([...(settings.rooms || []), trimmed]);
+    if (nextRooms.length === (settings.rooms || []).length) return;
+    const nextSettings = { ...settings, rooms: nextRooms };
+    setSettings(nextSettings);
+    await saveSettings(nextSettings);
+  };
+
+  const handleAddBehaviorTag = async (tag: string) => {
+    const trimmed = tag.trim();
+    if (!trimmed) return;
+    const nextTags = dedupeStrings([...(settings.behaviorTags || []), trimmed]);
+    if (nextTags.length === (settings.behaviorTags || []).length) return;
+    const nextSettings = { ...settings, behaviorTags: nextTags };
+    setSettings(nextSettings);
+    await saveSettings(nextSettings);
+  };
+
+  const handleAddReferralSource = async (source: string) => {
+    const trimmed = source.trim();
+    if (!trimmed) return;
+    const nextSources = dedupeStrings([...(settings.referralSources || []), trimmed]);
+    if (nextSources.length === (settings.referralSources || []).length) return;
+    const nextSettings = { ...settings, referralSources: nextSources };
+    setSettings(nextSettings);
+    await saveSettings(nextSettings);
   };
 
   // Handlers for Categories
@@ -706,11 +748,13 @@ export default function App() {
           setActiveTab(tab);
           if (tab !== 'new_sales_invoice') setEditingSalesInvoice(null);
           if (tab !== 'new_purchase_invoice') setEditingPurchaseInvoice(null);
+          if (tab !== 'guests_list' && tab !== 'guest_profiles') setSelectedGuestIdForClub(null);
         }}
         settings={settings}
         cheques={cheques}
         onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
         onOpenHelp={() => openHelp()}
+        onNavigateReport={navigateToReport}
       />
 
       {/* Quick Access Shortcuts */}
@@ -753,6 +797,8 @@ export default function App() {
                   }
                 : undefined
             }
+            onAddRoom={handleAddRoom}
+            onAddBehaviorTag={handleAddBehaviorTag}
             onOpenHelp={openHelp}
           />
         )}
@@ -826,7 +872,9 @@ export default function App() {
             walletTransactions={walletTransactions}
             categories={categories}
             items={items}
+            settings={settings}
             customerTitle={settings.customerTitle || 'مهمان'}
+            initialSelectedGuestId={selectedGuestIdForClub}
             onSaveGuest={handleSaveGuest}
             onDeleteGuest={handleDeleteGuest}
             onRecordWalletTransaction={handleRecordWalletTransaction}
@@ -836,6 +884,22 @@ export default function App() {
             }}
             onPrintInvoice={(inv) => setPrintingSalesInvoice(inv)}
             onIssueInvoiceForGuest={issueInvoiceForGuest}
+            onAddReferralSource={handleAddReferralSource}
+            onOpenCustomerClub={() => setActiveTab('customer_club')}
+            onOpenHelp={openHelp}
+          />
+        )}
+
+        {/* 5.5. Customer Club & CRM Messaging */}
+        {activeTab === 'customer_club' && (
+          <CustomerClubView
+            guests={guests}
+            salesInvoices={resolvedSalesInvoices}
+            settings={settings}
+            onOpenGuestProfile={(guest) => {
+              setSelectedGuestIdForClub(guest.id);
+              setActiveTab('guests_list');
+            }}
             onOpenHelp={openHelp}
           />
         )}
@@ -940,7 +1004,10 @@ export default function App() {
             purchaseCategories={purchaseCategories}
             purchaseItems={purchaseItems}
             wagePayments={wagePayments}
+            guests={guests}
+            settings={settings}
             customerTitle={settings.customerTitle || 'مهمان'}
+            initialReportTab={reportsSubTab}
             onViewSalesInvoice={(inv) => setPrintingSalesInvoice(inv)}
             onViewPurchaseInvoice={(inv) => setPrintingPurchaseInvoice(inv)}
             onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}

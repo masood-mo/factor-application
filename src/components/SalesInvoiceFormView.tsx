@@ -15,6 +15,8 @@ import { VoiceInvoiceModal } from './VoiceInvoiceModal';
 import { findCatalogItem, resolveCatalogCategoryForSalesItem } from '../utils/categorySync';
 import { HelpButton } from './HelpButton';
 import { HelpSectionId } from '../constants/helpContent';
+import { TagAutocompleteInput } from './TagAutocompleteInput';
+import { collectKnownBehaviorTags, collectKnownRooms } from '../utils/crmHelpers';
 import {
   FileText,
   Plus,
@@ -39,7 +41,11 @@ import {
   RefreshCw,
   X,
   Share2,
-  Briefcase
+  Briefcase,
+  BedDouble,
+  EyeOff,
+  CalendarDays,
+  Moon
 } from 'lucide-react';
 
 interface SalesInvoiceFormViewProps {
@@ -55,6 +61,8 @@ interface SalesInvoiceFormViewProps {
   onCancelEdit?: () => void;
   onNavigateToList?: () => void;
   onOpenHelp?: (section: HelpSectionId) => void;
+  onAddRoom?: (roomName: string) => void;
+  onAddBehaviorTag?: (tag: string) => void;
 }
 
 export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
@@ -70,6 +78,8 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
   onCancelEdit,
   onNavigateToList,
   onOpenHelp,
+  onAddRoom,
+  onAddBehaviorTag,
 }) => {
   const customerTitle = settings.customerTitle || 'مهمان';
 
@@ -87,6 +97,45 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
   const [guestPhone, setGuestPhone] = useState<string>(invoiceToEdit?.guestPhone || '');
   const [guestJob, setGuestJob] = useState<string>(invoiceToEdit?.guestJob || '');
   const [notes, setNotes] = useState<string>(invoiceToEdit?.notes || '');
+  // Optional internal stay / CRM metadata (never shown on printed invoice)
+  const [stayRooms, setStayRooms] = useState<string[]>(invoiceToEdit?.stayRooms || []);
+  const [internalGuestNotes, setInternalGuestNotes] = useState<string>(invoiceToEdit?.internalGuestNotes || '');
+  const [checkInDate, setCheckInDate] = useState<string>(invoiceToEdit?.checkInDate || '');
+  const [stayNights, setStayNights] = useState<string>(
+    invoiceToEdit?.stayNights ? String(invoiceToEdit.stayNights) : ''
+  );
+  const [guestBehaviorTags, setGuestBehaviorTags] = useState<string[]>(invoiceToEdit?.guestBehaviorTags || []);
+  const [newRoomInput, setNewRoomInput] = useState<string>('');
+  const [localExtraRooms, setLocalExtraRooms] = useState<string[]>([]);
+  const [localExtraTags, setLocalExtraTags] = useState<string[]>([]);
+
+  const availableRooms = Array.from(
+    new Set([...collectKnownRooms(settings, existingInvoices), ...localExtraRooms, ...stayRooms])
+  );
+  const availableBehaviorTags = Array.from(
+    new Set([
+      ...collectKnownBehaviorTags(settings, existingInvoices, existingGuests),
+      ...localExtraTags,
+      ...guestBehaviorTags
+    ])
+  );
+
+  const toggleStayRoom = (room: string) => {
+    setStayRooms((prev) => (prev.includes(room) ? prev.filter((r) => r !== room) : [...prev, room]));
+  };
+
+  const handleQuickAddRoom = () => {
+    const trimmed = newRoomInput.trim();
+    if (!trimmed) return;
+    if (!availableRooms.includes(trimmed)) {
+      setLocalExtraRooms((prev) => [...prev, trimmed]);
+      if (onAddRoom) onAddRoom(trimmed);
+    }
+    if (!stayRooms.includes(trimmed)) {
+      setStayRooms((prev) => [...prev, trimmed]);
+    }
+    setNewRoomInput('');
+  };
 
   // Autocomplete UI states
   const [showGuestSuggestions, setShowGuestSuggestions] = useState(false);
@@ -174,6 +223,11 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
       setGuestPhone(currentGuest ? currentGuest.phone || '' : invoiceToEdit.guestPhone || '');
       setGuestJob(currentGuest ? currentGuest.job || '' : invoiceToEdit.guestJob || '');
       setNotes(invoiceToEdit.notes || '');
+      setStayRooms(Array.isArray(invoiceToEdit.stayRooms) ? invoiceToEdit.stayRooms : []);
+      setInternalGuestNotes(invoiceToEdit.internalGuestNotes || '');
+      setCheckInDate(invoiceToEdit.checkInDate || '');
+      setStayNights(invoiceToEdit.stayNights ? String(invoiceToEdit.stayNights) : '');
+      setGuestBehaviorTags(Array.isArray(invoiceToEdit.guestBehaviorTags) ? invoiceToEdit.guestBehaviorTags : []);
       setItems(invoiceToEdit.items || []);
       setPayments(invoiceToEdit.payments || []);
     }
@@ -678,6 +732,11 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
         totalPaidAmount,
         remainingBalance,
         paid: isFullySettled,
+        stayRooms,
+        internalGuestNotes,
+        checkInDate,
+        stayNights: Number(stayNights) > 0 ? Number(stayNights) : undefined,
+        guestBehaviorTags,
       });
 
       // Retain the saved invoice ID and details so that subsequent edits, payments, or item changes update this invoice
@@ -714,6 +773,11 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
     setGuestPhone('');
     setGuestJob('');
     setNotes('');
+    setStayRooms([]);
+    setInternalGuestNotes('');
+    setCheckInDate('');
+    setStayNights('');
+    setGuestBehaviorTags([]);
     setPayments([]);
     setItems([
       {
@@ -1461,6 +1525,142 @@ export const SalesInvoiceFormView: React.FC<SalesInvoiceFormViewProps> = ({
               </div>
             </div>
 
+          </div>
+
+          {/* Optional Internal Stay & Guest Details (NEVER printed on invoice) */}
+          <div className="p-5 border-t border-amber-900/15 bg-amber-50/25 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs sm:text-sm font-black text-amber-950 flex items-center gap-2">
+                <BedDouble className="w-4 h-4 text-amber-800" />
+                اطلاعات اقامت و یادداشت داخلی {customerTitle} (اختیاری)
+              </h4>
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-slate-200/80 text-slate-700 px-2.5 py-1 rounded-full">
+                <EyeOff className="w-3 h-3 text-slate-500" />
+                در چاپ و ارسال فاکتور به {customerTitle} نمایش داده نمی‌شود
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {/* Rooms Multi-select (ب-۱) */}
+              <div className="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
+                <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <BedDouble className="w-3.5 h-3.5 text-indigo-700" />
+                  انتخاب اتاق(ها):
+                </label>
+
+                {availableRooms.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {availableRooms.map((room) => {
+                      const active = stayRooms.includes(room);
+                      return (
+                        <button
+                          key={room}
+                          type="button"
+                          onClick={() => toggleStayRoom(room)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-indigo-700 text-white border-indigo-700 shadow-2xs'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:border-indigo-300'
+                          }`}
+                        >
+                          {active ? `✓ ${room}` : room}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-400">
+                    هنوز اتاقی در تنظیمات تعریف نشده؛ می‌توانید همین‌جا اضافه کنید.
+                  </p>
+                )}
+
+                <div className="flex gap-1.5 pt-1">
+                  <input
+                    type="text"
+                    value={newRoomInput}
+                    onChange={(e) => setNewRoomInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleQuickAddRoom();
+                      }
+                    }}
+                    placeholder="افزودن اتاق جدید (مثال: اتاق آفتاب)..."
+                    className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-xl text-xs focus:ring-1 focus:ring-indigo-600 outline-hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleQuickAddRoom}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    + افزودن
+                  </button>
+                </div>
+              </div>
+
+              {/* Check-in Date & Nights (ب-۳) */}
+              <div className="bg-white p-3.5 rounded-2xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
+                    <CalendarDays className="w-3.5 h-3.5 text-amber-800" />
+                    تاریخ ورود {customerTitle}:
+                  </label>
+                  <PersianDatePicker
+                    value={checkInDate}
+                    onChange={(d) => setCheckInDate(d)}
+                    placeholder="انتخاب تاریخ ورود..."
+                    allowClear
+                    inputClassName="py-2 px-2.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
+                    <Moon className="w-3.5 h-3.5 text-amber-800" />
+                    تعداد شب اقامت:
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={stayNights}
+                    onChange={(e) => setStayNights(e.target.value)}
+                    placeholder="مثال: 2"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-mono font-bold focus:ring-2 focus:ring-amber-700 outline-hidden bg-white"
+                  />
+                </div>
+              </div>
+
+              {/* Behavior Tags with Autocomplete (ب-۴) */}
+              <div className="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  تگ‌های رفتار {customerTitle}:
+                </label>
+                <TagAutocompleteInput
+                  selectedTags={guestBehaviorTags}
+                  availableTags={availableBehaviorTags}
+                  onChange={setGuestBehaviorTags}
+                  onNewTagCreated={(newTag) => {
+                    setLocalExtraTags((prev) => (prev.includes(newTag) ? prev : [...prev, newTag]));
+                    if (onAddBehaviorTag) onAddBehaviorTag(newTag);
+                  }}
+                />
+              </div>
+
+              {/* Internal Guest Notes (ب-۲) */}
+              <div className="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <EyeOff className="w-3.5 h-3.5 text-slate-500" />
+                  توضیحات داخلی درباره {customerTitle}‌ها:
+                </label>
+                <textarea
+                  value={internalGuestNotes}
+                  onChange={(e) => setInternalGuestNotes(e.target.value)}
+                  rows={3}
+                  placeholder="یادداشت‌های داخلی درباره روحیات، ترجیحات، همراهان و نکات مهم برای اقامت‌های بعدی..."
+                  className="w-full p-2.5 border border-slate-300 rounded-xl text-xs focus:ring-1 focus:ring-amber-700 outline-hidden bg-white"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Bottom Action Buttons Bar */}

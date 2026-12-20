@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowRight,
@@ -11,21 +11,27 @@ import {
   Edit2,
   ExternalLink,
   FileText,
+  HeartHandshake,
   MapPin,
+  MessageSquare,
   Phone,
   Plus,
   PlusCircle,
   Printer,
   RotateCcw,
   Search,
+  Smartphone,
+  Tag,
   Trash2,
+  UserPlus,
   Users,
   UtensilsCrossed,
   Wallet,
   X
 } from 'lucide-react';
-import { Category, Guest, Item, SalesInvoice, WalletTransaction } from '../types';
+import { Category, Guest, Item, LodgeSettings, SalesInvoice, WalletTransaction } from '../types';
 import { buildGuestSummary, GuestSummary } from '../utils/guestSummary';
+import { collectKnownReferralSources } from '../utils/crmHelpers';
 import { getInvoiceUrl, openInvoiceInNewTab } from '../utils/invoiceUrl';
 import {
   formatPersianDate,
@@ -45,13 +51,17 @@ interface GuestsListViewProps {
   walletTransactions: WalletTransaction[];
   categories: Category[];
   items: Item[];
+  settings?: LodgeSettings;
   customerTitle: string;
+  initialSelectedGuestId?: string | null;
   onSaveGuest: (guest: Partial<Guest>) => Promise<Guest>;
   onDeleteGuest: (id: string) => Promise<void>;
   onRecordWalletTransaction: (tx: Partial<WalletTransaction>) => Promise<WalletTransaction>;
   onIssueInvoiceForGuest: (guest: Guest) => void;
   onOpenInvoice?: (invoice: SalesInvoice) => void;
   onPrintInvoice?: (invoice: SalesInvoice) => void;
+  onAddReferralSource?: (source: string) => void;
+  onOpenCustomerClub?: () => void;
   onOpenHelp?: (section: HelpSectionId) => void;
 }
 
@@ -119,29 +129,70 @@ export function GuestsListView({
   walletTransactions,
   categories,
   items,
+  settings,
   customerTitle,
+  initialSelectedGuestId,
   onSaveGuest,
   onDeleteGuest,
   onRecordWalletTransaction,
   onIssueInvoiceForGuest,
   onOpenInvoice,
   onPrintInvoice,
+  onAddReferralSource,
+  onOpenCustomerClub,
   onOpenHelp
 }: GuestsListViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [jobFilter, setJobFilter] = useState('');
   const [cityFilter, setCityFilter] = useState('');
+  const [referrerFilter, setReferrerFilter] = useState('');
   const [showJobDropdown, setShowJobDropdown] = useState(false);
   const [showCityDropdown, setShowCityDropdown] = useState(false);
 
   const [sortKey, setSortKey] = useState<SortKey>('date');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
 
-  const [selectedGuestId, setSelectedGuestId] = useState<string | null>(null);
+  const [selectedGuestId, setSelectedGuestId] = useState<string | null>(initialSelectedGuestId || null);
   const [selectedGuestForWallet, setSelectedGuestForWallet] = useState<Guest | null>(null);
   const [isEditingGuestModalOpen, setIsEditingGuestModalOpen] = useState(false);
   const [editingGuestData, setEditingGuestData] = useState<Partial<Guest>>({});
+  const [newSourceInput, setNewSourceInput] = useState('');
   const [isSavingGuest, setIsSavingGuest] = useState(false);
+
+  useEffect(() => {
+    if (initialSelectedGuestId) {
+      setSelectedGuestId(initialSelectedGuestId);
+    }
+  }, [initialSelectedGuestId]);
+
+  const knownReferralSources = useMemo(
+    () => collectKnownReferralSources(settings || ({} as LodgeSettings), guests),
+    [settings, guests]
+  );
+
+  // Map invoice behavior tags & rooms per guest so they show in directory & profile
+  const guestInvoicesMeta = useMemo(() => {
+    const map = new Map<string, { tags: string[]; rooms: string[] }>();
+    for (const inv of salesInvoices) {
+      if (!inv.guestId) continue;
+      let entry = map.get(inv.guestId);
+      if (!entry) {
+        entry = { tags: [], rooms: [] };
+        map.set(inv.guestId, entry);
+      }
+      if (Array.isArray(inv.guestBehaviorTags)) {
+        for (const t of inv.guestBehaviorTags) {
+          if (t && !entry.tags.includes(t)) entry.tags.push(t);
+        }
+      }
+      if (Array.isArray(inv.stayRooms)) {
+        for (const r of inv.stayRooms) {
+          if (r && !entry.rooms.includes(r)) entry.rooms.push(r);
+        }
+      }
+    }
+    return map;
+  }, [salesInvoices]);
 
   // Wallet form state
   const [walletAmount, setWalletAmount] = useState<string>('');
@@ -217,7 +268,7 @@ export function GuestsListView({
     return uniqueCities.filter((item) => normalizePersianText(item.label).includes(q));
   }, [uniqueCities, cityFilter]);
 
-  const hasActiveFilters = Boolean(searchQuery.trim() || jobFilter.trim() || cityFilter.trim());
+  const hasActiveFilters = Boolean(searchQuery.trim() || jobFilter.trim() || cityFilter.trim() || referrerFilter.trim());
 
   const handleSortClick = (key: SortKey) => {
     if (sortKey === key) {
@@ -246,8 +297,10 @@ export function GuestsListView({
     const list = guests.filter((g) => {
       if (jobNorm && !normalizePersianText(g.job || '').includes(jobNorm)) return false;
       if (cityNorm && !normalizePersianText(g.city || '').includes(cityNorm)) return false;
+      if (referrerFilter && normalizePersianText(g.referrer || '') !== normalizePersianText(referrerFilter)) return false;
       if (!qNorm && !qDigits) return true;
 
+      const meta = guestInvoicesMeta.get(g.id);
       const matchName = qNorm ? normalizePersianText(g.name || '').includes(qNorm) : false;
       const matchPhone =
         qDigits.length > 0 && g.phone
@@ -256,12 +309,18 @@ export function GuestsListView({
       const matchJob = qNorm && g.job ? normalizePersianText(g.job).includes(qNorm) : false;
       const matchCity = qNorm && g.city ? normalizePersianText(g.city).includes(qNorm) : false;
       const matchDesc = qNorm && g.description ? normalizePersianText(g.description).includes(qNorm) : false;
+      const matchReferrer = qNorm && g.referrer ? normalizePersianText(g.referrer).includes(qNorm) : false;
       const matchTags =
         qNorm && Array.isArray(g.tags)
           ? g.tags.some((t) => normalizePersianText(t).includes(qNorm))
           : false;
+      const matchInvTags =
+        qNorm && meta
+          ? meta.tags.some((t) => normalizePersianText(t).includes(qNorm)) ||
+            meta.rooms.some((r) => normalizePersianText(r).includes(qNorm))
+          : false;
 
-      return matchName || matchPhone || matchJob || matchCity || matchDesc || matchTags;
+      return matchName || matchPhone || matchJob || matchCity || matchDesc || matchReferrer || matchTags || matchInvTags;
     });
 
     const factor = sortDir === 'asc' ? 1 : -1;
@@ -287,12 +346,13 @@ export function GuestsListView({
       const cmp = da.localeCompare(db) * factor;
       return cmp !== 0 ? cmp : (a.name || '').localeCompare(b.name || '', 'fa');
     });
-  }, [guests, summaries, searchQuery, jobFilter, cityFilter, sortKey, sortDir]);
+  }, [guests, summaries, guestInvoicesMeta, searchQuery, jobFilter, cityFilter, referrerFilter, sortKey, sortDir]);
 
   const handleClearFilters = () => {
     setSearchQuery('');
     setJobFilter('');
     setCityFilter('');
+    setReferrerFilter('');
   };
 
   const openGuestProfile = (guest: Guest) => {
@@ -301,6 +361,7 @@ export function GuestsListView({
   };
 
   const handleOpenNewGuestModal = () => {
+    setNewSourceInput('');
     setEditingGuestData({
       name: '',
       phone: '',
@@ -308,6 +369,9 @@ export function GuestsListView({
       firstArrivalDate: '',
       city: '',
       description: '',
+      referrer: '',
+      referrerType: 'SOURCE',
+      referrerGuestId: '',
       walletBalance: 0,
       tags: [],
       createdAt: getCurrentJalaliDate()
@@ -316,7 +380,11 @@ export function GuestsListView({
   };
 
   const handleOpenEditGuestModal = (guest: Guest) => {
-    setEditingGuestData({ ...guest });
+    setNewSourceInput('');
+    setEditingGuestData({
+      ...guest,
+      referrerType: guest.referrerType || (guest.referrerGuestId ? 'GUEST' : 'SOURCE')
+    });
     setIsEditingGuestModalOpen(true);
   };
 
@@ -334,13 +402,24 @@ export function GuestsListView({
     if (!editingGuestData.name?.trim()) return;
     try {
       setIsSavingGuest(true);
+      const finalReferrer = (editingGuestData.referrer || '').trim();
+      const finalReferrerType = finalReferrer ? (editingGuestData.referrerType || 'SOURCE') : undefined;
+      if (finalReferrer && finalReferrerType === 'SOURCE' && onAddReferralSource) {
+        const exists = knownReferralSources.some(
+          (src) => normalizePersianText(src) === normalizePersianText(finalReferrer)
+        );
+        if (!exists) onAddReferralSource(finalReferrer);
+      }
       await onSaveGuest({
         ...editingGuestData,
         name: editingGuestData.name.trim(),
         phone: (editingGuestData.phone || '').trim(),
         job: (editingGuestData.job || '').trim(),
         city: (editingGuestData.city || '').trim(),
-        description: (editingGuestData.description || '').trim()
+        description: (editingGuestData.description || '').trim(),
+        referrer: finalReferrer,
+        referrerType: finalReferrerType,
+        referrerGuestId: finalReferrerType === 'GUEST' ? (editingGuestData.referrerGuestId || '') : ''
       });
       setIsEditingGuestModalOpen(false);
     } finally {
@@ -605,6 +684,173 @@ export function GuestsListView({
                 />
               </div>
 
+              {/* Referrer (معرف) Section */}
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <UserPlus className="w-3.5 h-3.5 text-amber-800" />
+                    معرف {customerTitle}
+                  </label>
+                  <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-slate-200 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingGuestData({
+                          ...editingGuestData,
+                          referrerType: 'SOURCE',
+                          referrerGuestId: '',
+                          referrer: ''
+                        })
+                      }
+                      className={`px-2 py-1 rounded-md cursor-pointer transition-colors ${
+                        (editingGuestData.referrerType || 'SOURCE') === 'SOURCE'
+                          ? 'bg-amber-800 text-white'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      منبع معرفی
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingGuestData({
+                          ...editingGuestData,
+                          referrerType: 'GUEST',
+                          referrerGuestId: '',
+                          referrer: ''
+                        })
+                      }
+                      className={`px-2 py-1 rounded-md cursor-pointer transition-colors ${
+                        editingGuestData.referrerType === 'GUEST'
+                          ? 'bg-amber-800 text-white'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {customerTitle} قبلی
+                    </button>
+                  </div>
+                </div>
+
+                {(editingGuestData.referrerType || 'SOURCE') === 'GUEST' ? (
+                  <select
+                    value={editingGuestData.referrerGuestId || ''}
+                    onChange={(e) => {
+                      const gid = e.target.value;
+                      const match = guests.find((g) => g.id === gid);
+                      setEditingGuestData({
+                        ...editingGuestData,
+                        referrerType: 'GUEST',
+                        referrerGuestId: gid,
+                        referrer: match ? match.name : ''
+                      });
+                    }}
+                    className="w-full p-2 border border-slate-300 rounded-xl text-xs bg-white font-bold focus:ring-2 focus:ring-amber-700 outline-hidden"
+                  >
+                    <option value="">انتخاب {customerTitle} معرف...</option>
+                    {guests
+                      .filter((g) => g.id !== editingGuestData.id)
+                      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fa'))
+                      .map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                          {g.phone ? ` (${g.phone})` : ''}
+                        </option>
+                      ))}
+                  </select>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {knownReferralSources.map((src) => {
+                        const selected =
+                          normalizePersianText(editingGuestData.referrer || '') ===
+                          normalizePersianText(src);
+                        return (
+                          <button
+                            key={src}
+                            type="button"
+                            onClick={() =>
+                              setEditingGuestData({
+                                ...editingGuestData,
+                                referrerType: 'SOURCE',
+                                referrerGuestId: '',
+                                referrer: selected ? '' : src
+                              })
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-amber-800 text-white border-amber-800'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-amber-50'
+                            }`}
+                          >
+                            {src}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="منبع جدید (مثلاً: تبلیغ محیطی، تورلیدر)..."
+                        value={newSourceInput}
+                        onChange={(e) => setNewSourceInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && newSourceInput.trim()) {
+                            e.preventDefault();
+                            const val = newSourceInput.trim();
+                            if (onAddReferralSource) onAddReferralSource(val);
+                            setEditingGuestData({
+                              ...editingGuestData,
+                              referrerType: 'SOURCE',
+                              referrerGuestId: '',
+                              referrer: val
+                            });
+                            setNewSourceInput('');
+                          }
+                        }}
+                        className="flex-1 p-2 border border-slate-300 rounded-xl text-xs bg-white focus:ring-2 focus:ring-amber-700 outline-hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const val = newSourceInput.trim();
+                          if (!val) return;
+                          if (onAddReferralSource) onAddReferralSource(val);
+                          setEditingGuestData({
+                            ...editingGuestData,
+                            referrerType: 'SOURCE',
+                            referrerGuestId: '',
+                            referrer: val
+                          });
+                          setNewSourceInput('');
+                        }}
+                        className="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer shrink-0"
+                      >
+                        + افزودن
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {editingGuestData.referrer && (
+                  <div className="flex items-center justify-between text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
+                    <span className="font-bold">معرف انتخاب‌شده: {editingGuestData.referrer}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingGuestData({
+                          ...editingGuestData,
+                          referrer: '',
+                          referrerGuestId: ''
+                        })
+                      }
+                      className="text-rose-600 hover:text-rose-800 cursor-pointer"
+                    >
+                      حذف
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">توضیحات، سلیقه و نیازمندی‌ها</label>
                 <textarea
@@ -712,7 +958,7 @@ export function GuestsListView({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-slate-100 pt-3 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 border-t border-slate-100 pt-3 text-xs">
             <div className="flex items-center gap-2 text-slate-700">
               <CalendarDays className="w-4 h-4 text-amber-800 shrink-0" />
               <div className="min-w-0">
@@ -732,6 +978,30 @@ export function GuestsListView({
                 <span className="font-bold font-mono" dir="ltr">
                   {g.phone || '—'}
                 </span>
+                {g.phone && (() => {
+                  const digits = toEnglishDigits(g.phone).replace(/\D/g, '');
+                  const waDigits = digits.startsWith('98') ? digits : digits.startsWith('0') ? `98${digits.slice(1)}` : `98${digits}`;
+                  return (
+                    <div className="flex items-center gap-1 mt-1">
+                      <a
+                        href={`https://wa.me/${waDigits}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-1.5 py-0.5 rounded"
+                      >
+                        <MessageSquare className="w-2.5 h-2.5" />
+                        واتساپ
+                      </a>
+                      <a
+                        href={`sms:${digits}`}
+                        className="inline-flex items-center gap-0.5 text-[10px] font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 px-1.5 py-0.5 rounded"
+                      >
+                        <Smartphone className="w-2.5 h-2.5" />
+                        پیامک
+                      </a>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
             <div className="flex items-center gap-2 text-slate-700">
@@ -748,7 +1018,50 @@ export function GuestsListView({
                 <span className="font-bold truncate block">{g.city || '—'}</span>
               </div>
             </div>
+            <div className="flex items-center gap-2 text-slate-700">
+              <UserPlus className="w-4 h-4 text-amber-800 shrink-0" />
+              <div className="min-w-0">
+                <span className="text-[10px] text-slate-400 block">معرف</span>
+                <span className="font-bold truncate block">
+                  {g.referrer ? g.referrer : '—'}
+                </span>
+                {g.referrer && (
+                  <span className="text-[10px] text-slate-400 block">
+                    {g.referrerType === 'GUEST' ? `${customerTitle} قبلی` : 'منبع معرفی'}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
+
+          {(() => {
+            const meta = guestInvoicesMeta.get(g.id);
+            const allTags = Array.from(new Set([...(g.tags || []), ...(meta?.tags || [])]));
+            const allRooms = meta?.rooms || [];
+            if (allTags.length === 0 && allRooms.length === 0) return null;
+            return (
+              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                {allRooms.map((r) => (
+                  <span
+                    key={`room-${r}`}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-lg"
+                  >
+                    <BedDouble className="w-3 h-3" />
+                    {r}
+                  </span>
+                ))}
+                {allTags.map((t) => (
+                  <span
+                    key={`tag-${t}`}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-lg"
+                  >
+                    <Tag className="w-3 h-3" />
+                    {t}
+                  </span>
+                ))}
+              </div>
+            );
+          })()}
 
           {g.description && (
             <div className="bg-amber-50/70 border border-amber-200/70 rounded-xl px-3.5 py-2.5 text-xs text-amber-950 leading-relaxed">
@@ -985,14 +1298,26 @@ export function GuestsListView({
           <HelpButton section="guests" onOpenHelp={onOpenHelp} />
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenNewGuestModal}
-          className="flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4 text-amber-300" />
-          <span>{customerTitle} جدید</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {onOpenCustomerClub && (
+            <button
+              type="button"
+              onClick={onOpenCustomerClub}
+              className="flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <HeartHandshake className="w-4 h-4 text-emerald-700" />
+              <span className="hidden sm:inline">باشگاه مشتریان</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleOpenNewGuestModal}
+            className="flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4 text-amber-300" />
+            <span>{customerTitle} جدید</span>
+          </button>
+        </div>
       </div>
 
       {/* Compact Overall Summary */}
@@ -1011,10 +1336,10 @@ export function GuestsListView({
       <div className="bg-white rounded-2xl p-3 border border-amber-900/15 shadow-xs space-y-2.5">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
           {/* General Search */}
-          <div className="relative md:col-span-4">
+          <div className="relative md:col-span-3">
             <input
               type="text"
-              placeholder="جستجوی نام، شماره تماس، توضیحات..."
+              placeholder="نام، تلفن، معرف، تگ، اتاق..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-8 pr-9 py-1.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-700/20 focus:border-amber-700 outline-hidden bg-slate-50/50"
@@ -1124,10 +1449,30 @@ export function GuestsListView({
             )}
           </div>
 
+          {/* Referrer Filter */}
+          <div className="md:col-span-2">
+            <select
+              value={referrerFilter}
+              onChange={(e) => setReferrerFilter(e.target.value)}
+              className="w-full px-2.5 py-1.5 border border-slate-300 rounded-xl text-xs font-bold bg-slate-50/50 focus:ring-2 focus:ring-amber-700/20 focus:border-amber-700 outline-hidden"
+            >
+              <option value="">همه معرف‌ها</option>
+              {Array.from(
+                new Set(guests.map((g) => (g.referrer || '').trim()).filter(Boolean))
+              )
+                .sort((a, b) => a.localeCompare(b, 'fa'))
+                .map((ref) => (
+                  <option key={ref} value={ref}>
+                    {ref}
+                  </option>
+                ))}
+            </select>
+          </div>
+
           {/* Count / Reset */}
-          <div className="md:col-span-2 flex items-center justify-end gap-2">
+          <div className="md:col-span-1 flex items-center justify-end gap-1.5">
             <span className="text-[11px] text-slate-500 font-bold whitespace-nowrap">
-              {filteredGuests.length} از {guests.length}
+              {filteredGuests.length}/{guests.length}
             </span>
             {hasActiveFilters && (
               <button
@@ -1258,7 +1603,32 @@ export function GuestsListView({
                   </div>
                 </div>
 
-                {/* Row 2: Compact metrics strip */}
+                {/* Row 2: Optional Referrer & Behavior tags */}
+                {(() => {
+                  const meta = guestInvoicesMeta.get(guest.id);
+                  const tags = Array.from(new Set([...(guest.tags || []), ...(meta?.tags || [])])).slice(0, 3);
+                  if (!guest.referrer && tags.length === 0) return null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                      {guest.referrer && (
+                        <span className="inline-flex items-center gap-0.5 bg-sky-50 text-sky-800 border border-sky-200 px-1.5 py-0.2 rounded font-bold truncate max-w-[140px]">
+                          <UserPlus className="w-2.5 h-2.5 shrink-0" />
+                          {guest.referrer}
+                        </span>
+                      )}
+                      {tags.map((t) => (
+                        <span
+                          key={t}
+                          className="bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded font-semibold"
+                        >
+                          #{t}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
+
+                {/* Row 3: Compact metrics strip */}
                 <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-[11px] pt-1.5 border-t border-slate-100">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-slate-600 font-semibold whitespace-nowrap">
